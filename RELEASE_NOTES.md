@@ -1,4 +1,11 @@
-# Image Attribution Logger 1.0.1
+# CreditLine 1.1.0
+
+New name: Image Attribution Logger is now CreditLine. Nothing else changes: your settings, your web app link and your Sheet keep working.
+
+- The extension, its options page and the release download (`creditline-<version>.zip`) use the new name
+- The GitHub repository moved to owencorpening/oat-creditline; old links redirect
+
+## 1.0.1
 
 Fixes from the first real-world tests.
 

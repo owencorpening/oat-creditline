@@ -49,7 +49,7 @@ def main():
     lines = [
         "Captures land on the tab named Sheet1, one row each. Keep that tab's name and its column order, because the web app writes to them.",
         "Set this file's ID as SHEET_ID in your Apps Script project's Script Properties. The ID is the part of the address between /d/ and /edit.",
-        "Setup guide: https://github.com/owencorpening/image-capture#setup-about-10-minutes",
+        "Setup guide: https://github.com/owencorpening/oat-creditline#setup-about-10-minutes",
     ]
     for r, text in enumerate(lines, start=3):
         about.cell(row=r, column=1, value=text).alignment = Alignment(wrap_text=True)

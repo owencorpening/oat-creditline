@@ -1,4 +1,4 @@
-# Image Attribution Logger — Chrome extension
+# CreditLine — Chrome extension
 
 The extension version of the bookmarklet. Same backend: it sends each capture to **your own** Apps Script web app (Code.gs at the repo root), which writes the row to your Sheet.
 
@@ -18,7 +18,7 @@ What it adds over the bookmarklet:
 
 ## Store zip
 
-`npm run package:extension` writes `dist/image-attribution-logger-<version>.zip` (the version comes from `manifest.json`): the manifest, scripts, options page and `icons/`, ready to upload to the Chrome Web Store. `dist/` is gitignored.
+`npm run package:extension` writes `dist/creditline-<version>.zip` (the version comes from `manifest.json`): the manifest, scripts, options page and `icons/`, ready to upload to the Chrome Web Store. `dist/` is gitignored.
 
 ## Permissions and why
 

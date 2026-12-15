@@ -1,8 +1,8 @@
-# Privacy policy — Image Attribution Logger
+# Privacy policy — CreditLine
 
 Last updated: 29 November 2026
 
-Image Attribution Logger (the Chrome extension and the bookmarklet) is free software by Owen Corpening, published as part of Owen's Applied Thinking.
+CreditLine, formerly Image Attribution Logger (the Chrome extension and the bookmarklet), is free software by Owen Corpening, published as part of Owen's Applied Thinking.
 
 ## What it handles
 
@@ -23,4 +23,4 @@ The extension keeps your web app URL, your secret token and your toggles in Chro
 
 ## Contact
 
-Questions: open an issue at https://github.com/owencorpening/image-capture/issues.
+Questions: open an issue at https://github.com/owencorpening/oat-creditline/issues.

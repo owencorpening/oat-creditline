@@ -3,9 +3,11 @@
   <img src="brand/banner/image-attribution-logger-readme-1280x320.png" alt="Image Attribution Logger: Log an image's source and credit to your own Google Sheet in one click." width="100%">
 </picture>
 
-# Image Attribution Logger
+# CreditLine
 
-[![release](https://img.shields.io/github/v/release/owencorpening/image-capture)](https://github.com/owencorpening/image-capture/releases/latest) [![tests](https://img.shields.io/github/actions/workflow/status/owencorpening/image-capture/test.yml?label=tests)](https://github.com/owencorpening/image-capture/actions/workflows/test.yml) [![license](https://img.shields.io/github/license/owencorpening/image-capture)](LICENSE) [![status](https://img.shields.io/badge/status-stable-green)](https://github.com/owencorpening/image-capture)
+Formerly Image Attribution Logger.
+
+[![release](https://img.shields.io/github/v/release/owencorpening/oat-creditline)](https://github.com/owencorpening/oat-creditline/releases/latest) [![tests](https://img.shields.io/github/actions/workflow/status/owencorpening/oat-creditline/test.yml?label=tests)](https://github.com/owencorpening/oat-creditline/actions/workflows/test.yml) [![license](https://img.shields.io/github/license/owencorpening/oat-creditline)](LICENSE) [![status](https://img.shields.io/badge/status-stable-green)](https://github.com/owencorpening/oat-creditline)
 
 **Stop leaving images out of your articles because you forgot where you found them.**
 
@@ -19,9 +21,9 @@ A free Chrome extension: right-click an image to log where it came from, who too
 
 Built for Substack writers, bloggers and other writers who want proper credit lines without manual tracking.
 
-**[Download the latest release](https://github.com/owencorpening/image-capture/releases/latest)** (Chrome Web Store listing coming)
+**[Download the latest release](https://github.com/owencorpening/oat-creditline/releases/latest)** (Chrome Web Store listing coming)
 
-- Support and questions: [GitHub issues](https://github.com/owencorpening/image-capture/issues)
+- Support and questions: [GitHub issues](https://github.com/owencorpening/oat-creditline/issues)
 - Privacy policy: [PRIVACY.md](PRIVACY.md)
 
 **Privacy in one line:** it reads only the page you click on and sends that only to your own web app and your own Downloads folder.
@@ -79,7 +81,7 @@ After changing Code.gs later: **Deploy → Manage deployments**, pencil icon, **
 
 ### 4. Install the extension
 
-1. Download `image-attribution-logger-<version>.zip` from the [latest release](https://github.com/owencorpening/image-capture/releases/latest) and unzip it
+1. Download `creditline-<version>.zip` from the [latest release](https://github.com/owencorpening/oat-creditline/releases/latest) and unzip it
 2. In Chrome, open `chrome://extensions` and turn on **Developer mode**
 3. **Load unpacked** → pick the unzipped folder
 4. The options page opens: paste your **Web App URL** and your **secret token** (the bare token; a pasted `SECRET_TOKEN=…` line works too), then **Save**
@@ -174,7 +176,7 @@ See [docs/competitors.md](docs/competitors.md) for a sourced comparison.
 ```bash
 npm ci
 npm test                  # Jest: helpers, the extension, the token check in Code.gs, and the bookmarklet build
-npm run package:extension # writes dist/image-attribution-logger-<version>.zip
+npm run package:extension # writes dist/creditline-<version>.zip
 npm run build             # prints the bookmarklet
 ```
 

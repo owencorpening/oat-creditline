@@ -1,6 +1,6 @@
 # The author's routing pipeline (optional)
 
-Image Attribution Logger works on its own: the bookmarklet, the Apps Script web app and your Google Sheet. This page documents the extra pieces the author runs on his own Linux machine to file each downloaded image into a writing project. Nothing here is needed to log images.
+CreditLine works on its own: the bookmarklet, the Apps Script web app and your Google Sheet. This page documents the extra pieces the author runs on his own Linux machine to file each downloaded image into a writing project. Nothing here is needed to log images.
 
 | Component | What it does |
 | --------- | ------------ |
@@ -28,7 +28,7 @@ npm run deploy
 cp watch-images.py ~/.local/bin/watch-images
 chmod +x ~/.local/bin/watch-images
 cp .image-watch-config.template ~/.image-watch-config
-alias setimage="$HOME/dev/image-capture/setimage.sh"   # add to ~/.bashrc or ~/.zshrc
+alias setimage="$HOME/dev/oat-creditline/setimage.sh"   # add to ~/.bashrc or ~/.zshrc
 
 mkdir -p ~/.config/systemd/user
 cp image-watch.service image-title-server.service ~/.config/systemd/user/

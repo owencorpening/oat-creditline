@@ -1,4 +1,4 @@
-# CLAUDE.md — image-capture
+# CLAUDE.md — oat-creditline
 
 ## Status
 - **State:** Shipped

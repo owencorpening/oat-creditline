@@ -45,7 +45,7 @@ COLOUR
 
 RULES
 -----
-- Repo name is image-capture; the product name is Image Attribution Logger.
+- Repo name is oat-creditline (was image-capture); the product name is CreditLine (was Image Attribution Logger). The art and file names below still use the old name.
 - Clear space around the icon: one lip height (one eighth of the icon).
 - Small sizes (favicons, toolbar, 16–48 px) use the flat tile; the 3D hero is for 256 px and up.
 
