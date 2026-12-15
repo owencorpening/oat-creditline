@@ -13,15 +13,12 @@ fi
 
 echo "▶ Installing watch scripts..."
 cp watch-images.py ~/.local/bin/watch-images
-cp image-title-server.py ~/.local/bin/image-title-server
-cp setpublished.sh ~/.local/bin/setpublished
-chmod +x ~/.local/bin/watch-images ~/.local/bin/image-title-server ~/.local/bin/setpublished
-echo "✅ Scripts installed to ~/.local/bin/"
+chmod +x ~/.local/bin/watch-images
+echo "✅ Watcher installed to ~/.local/bin/"
 
-echo "▶ Restarting services..."
+echo "▶ Restarting the watcher..."
 systemctl --user restart image-watch
-systemctl --user restart image-title-server
-echo "✅ Services restarted"
+echo "✅ Watcher restarted"
 
 echo ""
 echo "Done. Paste clipboard into your bookmark URL field."

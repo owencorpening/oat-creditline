@@ -6,12 +6,11 @@ CreditLine works on its own: the bookmarklet, the Apps Script web app and your G
 | --------- | ------------ |
 | `watch-images.py` | Watches `~/Downloads/` and moves camelCase images into the inbox, `_inbox/<imageName>/`, writing `url.txt`, `license.txt` and `photographer.txt` from the matching `.meta.json` |
 | `tools/file-images` | Files each inbox image into the folder of the draft that uses it (dry run by default; `--apply` to move) |
-| `setimage.sh` | Sets the post title in `~/.image-watch-title` |
-| `image-title-server.py` | Serves `~/.image-watch-title` on `http://localhost:9876/`; the bookmarklet sends it as column F. If it isn't running, column F is left empty |
-| `setpublished.sh` | Appends a published-article row to the author's content inventory |
 | Ledger Worker (separate, private) | A Cloudflare Worker + D1 database that Code.gs forwards captures to when `LEDGER_API_URL` is set; it mirrors status columns H–K back into the Sheet hourly |
 
-Paths such as the asset folder (`IMAGES_BASE` in `watch-images.py`, `DEST` in `setimage.sh`) and the content inventory (`INDEX` in `setpublished.sh`) are the author's; change them for your own setup.
+Paths such as the asset folder (`IMAGES_BASE` in `watch-images.py`, and the `--assets` and `--content` defaults in `tools/file-images`) are the author's; change them for your own setup.
+
+Column F (post title) is filled only if something on your computer answers `http://localhost:9876/` with the title as plain text. The author used to run a small title server for this; it was retired once `tools/file-images` started tying each image to its article.
 
 ## Deploying changes
 
@@ -20,20 +19,19 @@ npm run deploy
 ```
 
 1. Builds the bookmarklet (`build-bookmarklet.sh`, token and URL from `.credentials`) and copies it to the clipboard
-2. Copies `watch-images.py`, `image-title-server.py` and `setpublished.sh` to `~/.local/bin/`
-3. Restarts the `image-watch` and `image-title-server` systemd user services
+2. Copies `watch-images.py` to `~/.local/bin/`
+3. Restarts the `image-watch` systemd user service
 
 ## Watch script setup
 
 ```bash
 cp watch-images.py ~/.local/bin/watch-images
 chmod +x ~/.local/bin/watch-images
-alias setimage="$HOME/dev/oat-creditline/setimage.sh"   # add to ~/.bashrc or ~/.zshrc
 
 mkdir -p ~/.config/systemd/user
-cp image-watch.service image-title-server.service ~/.config/systemd/user/
+cp image-watch.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now image-watch image-title-server
+systemctl --user enable --now image-watch
 systemctl --user status image-watch
 ```
 
@@ -55,8 +53,6 @@ tools/file-images --apply    # move the folders and fix the links
 - Nothing a published article mentions is moved, nothing under `published/` is rewritten, and a folder that already exists at the destination is left alone.
 - Drafts that link to the inbox address (`…/_inbox/<imageStem>/…`) are rewritten to the new folder; links by file name only are left as they are.
 - It doesn't commit or push. Push oat-assets before the drafts that link to the new addresses.
-
-`setimage water 9` still sets the post title (column F) for the title server; it no longer picks a folder.
 
 ## Ledger mirror
 

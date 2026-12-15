@@ -160,7 +160,7 @@ Columns in order, starting at A, on the tab named `Sheet1`.
 | C | Source URL | Extension | The page you were on |
 | D | Photographer | API or page | `UNKNOWN` when neither gives a name |
 | E | License | Extension | Label for the site's license, or `MANUAL CHECK REQUIRED` |
-| F | Post title | Optional title server | Empty unless you run the [title server](docs/personal-pipeline.md) |
+| F | Post title | Optional local server | Empty unless something on your computer serves a title at `http://localhost:9876/` ([details](docs/personal-pipeline.md)) |
 | G | Attribution | Apps Script | Ready-to-paste credit line |
 | H | status | Apps Script | `staged` at capture |
 | I–K | placed_in, placed_date, target | Optional ledger | Empty unless you run the [routing pipeline](docs/personal-pipeline.md) |
@@ -193,7 +193,7 @@ npm run package:extension # writes dist/creditline-<version>.zip
 npm run build             # prints the bookmarklet
 ```
 
-The author's own extras (a downloads watcher that files images into project folders, a post-title server, and a ledger mirror) are documented in [docs/personal-pipeline.md](docs/personal-pipeline.md). None of them are needed to use the logger.
+The author's own extras (a downloads watcher with an inbox, a script that files images into project folders, and a ledger mirror) are documented in [docs/personal-pipeline.md](docs/personal-pipeline.md). None of them are needed to use the logger.
 
 ---
 
