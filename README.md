@@ -95,6 +95,19 @@ Once it's on the Chrome Web Store, installing from there replaces steps 1–3.
 3. A toast in the corner says whether the row was logged, with the name, photographer and license
 4. The image lands in your Downloads folder as `camelCaseName.ext`; turn on the `.meta.json` file in the options if you want it
 
+## Where captures go
+
+Every capture goes two places: a row in your Google Sheet, and the image file in your Downloads folder. That's all CreditLine needs.
+
+If you also run the optional watcher (see [docs/personal-pipeline.md](docs/personal-pipeline.md)), captures don't stay in Downloads. Each one moves to a single inbox, `_inbox/<imageName>/` in your asset folder, with `url.txt`, `license.txt` and `photographer.txt` beside it. Later, `tools/file-images` files each image into the folder of the draft that uses it:
+
+```bash
+tools/file-images            # dry run: lists the planned moves
+tools/file-images --apply    # moves them, and fixes draft links that pointed at the inbox
+```
+
+Images no draft uses yet stay in the inbox.
+
 ## Bookmarklet (no extension)
 
 The original version: a bookmark that does the same capture. It can't read the web app's reply (the request is sent `no-cors`), so "Sheet row sent" means the request went out, not that the token was accepted; check the Sheet if in doubt. Do Setup steps 1–3 first.
