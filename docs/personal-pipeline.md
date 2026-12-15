@@ -39,7 +39,7 @@ systemctl --user status image-watch
 
 ## File routing
 
-Every image lands in `<asset folder>/_inbox/<imageStem>/` (`~/dev/oat-assets/_inbox/`), with its provenance files beside it. The watcher deletes the `.meta.json` once it has written them. The old `~/.image-watch-config` SECTION setting is no longer read; if the file is still there, the watcher logs one line saying so at startup.
+Every image lands in `<asset folder>/_inbox/<imageStem>/` (`~/dev/oat-assets/_inbox/`), with its provenance files beside it. The watcher deletes the `.meta.json` once it has written them.
 
 Files that don't match camelCase (for example `Screenshot 2026-04-17.png` or `unsplash-abc123.jpg`) are ignored. Moves are logged to `~/.image-watch.log`.
 
