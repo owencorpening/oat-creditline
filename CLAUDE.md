@@ -10,7 +10,7 @@
 Two-part image pipeline for Owen's Substack content workflow:
 
 1. **Bookmarklet** (`bookmarklet.js`) — runs in browser, scrapes og:image + metadata, logs to Google Sheet via Apps Script, downloads image to `~/Downloads/` with camelCase filename
-2. **Watch script** (`watch-images.py`) — background daemon, monitors `~/Downloads/`, routes camelCase images to the correct series folder under `~/dev/wraith/substack-ideas/`
+2. **Watch script** (`watch-images.py`) — background daemon, monitors `~/Downloads/`, moves camelCase images to `~/dev/oat-assets/_inbox/<imageName>/` with their credit files; `tools/file-images` later files them into the folder of the draft that uses them
 
 ## Key file locations
 
@@ -28,19 +28,8 @@ Two-part image pipeline for Owen's Substack content workflow:
 | `image-watch.service` | systemd unit for watch-images |
 | `image-title-server.service` | systemd unit for title server |
 
-## Series folder structure
-
-Series live at `~/dev/wraith/substack-ideas/{series}-series/` — e.g. `water-series/`, not `series-water/`.
-
-Images route to `{series}-series/images/` with subdirectory routing:
-- `-crop-` in filename → `images/covers/` (or `images/tables/` if `-crop-table`)
-- `-anim-` in filename → `images/animations/`
-- Otherwise → `images/` root
-- If PART is set and a matching `part-NN-*` folder exists → routes into it
-
 ## Config files (not committed)
 
-- `~/.image-watch-config` — no longer read (captures go to `oat-assets/_inbox/`)
 - `~/.image-watch-title` — plain text title string, e.g. `Part IX — The Global Water–Energy–Transport Corridors`
 
 ## Title server

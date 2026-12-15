@@ -4,9 +4,6 @@ Image watch script — monitors ~/Downloads/ and moves camelCase image files
 to one inbox, ~/dev/oat-assets/_inbox/[imageName]/. tools/file-images later
 files each image into the folder of the draft that uses it.
 
-~/.image-watch-config (the old SECTION setting) is no longer read; if it is
-still there, the watcher says so once at startup.
-
 On each image, the watcher also looks for a matching [imageName].meta.json
 sidecar (downloaded by the bookmarklet) and writes url.txt, license.txt,
 and photographer.txt into the destination folder, then deletes the json.
@@ -23,7 +20,6 @@ from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 
 DOWNLOADS_DIR = Path.home() / "Downloads"
-CONFIG_FILE   = Path.home() / ".image-watch-config"
 IMAGES_BASE   = Path.home() / "dev" / "oat-assets"
 INBOX_DIR     = IMAGES_BASE / "_inbox"
 LOG_FILE      = Path.home() / ".image-watch.log"
@@ -155,8 +151,6 @@ class DownloadsHandler(FileSystemEventHandler):
 def main():
     DOWNLOADS_DIR.mkdir(exist_ok=True)
     log.info("Watching %s; captures go to %s", DOWNLOADS_DIR, INBOX_DIR)
-    if CONFIG_FILE.exists():
-        log.info("NOTE  %s is no longer used (SECTION is ignored); you can delete it", CONFIG_FILE)
 
     observer = Observer()
     observer.schedule(DownloadsHandler(), str(DOWNLOADS_DIR), recursive=False)
