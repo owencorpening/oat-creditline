@@ -2,3 +2,4 @@ node_modules/
 .image-watch-config
 .credentials
 dist/
+__pycache__/

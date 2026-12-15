@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Image watch script — monitors ~/Downloads/ and routes camelCase image files
-to ~/dev/oat-assets/[SECTION]/[imageName]/ based on ~/.image-watch-config.
+Image watch script — monitors ~/Downloads/ and moves camelCase image files
+to one inbox, ~/dev/oat-assets/_inbox/[imageName]/. tools/file-images later
+files each image into the folder of the draft that uses it.
 
-Config format:
-  SECTION=water-series/part-09
+~/.image-watch-config (the old SECTION setting) is no longer read; if it is
+still there, the watcher says so once at startup.
 
 On each image, the watcher also looks for a matching [imageName].meta.json
 sidecar (downloaded by the bookmarklet) and writes url.txt, license.txt,
@@ -24,6 +25,7 @@ from watchdog.events import FileSystemEventHandler
 DOWNLOADS_DIR = Path.home() / "Downloads"
 CONFIG_FILE   = Path.home() / ".image-watch-config"
 IMAGES_BASE   = Path.home() / "dev" / "oat-assets"
+INBOX_DIR     = IMAGES_BASE / "_inbox"
 LOG_FILE      = Path.home() / ".image-watch.log"
 
 # Starts with a lowercase letter, pure camelCase base, optional -crop-/-anim- suffix, image ext.
@@ -47,20 +49,8 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 
-def read_config():
-    if not CONFIG_FILE.exists():
-        return None
-    cfg = {}
-    for line in CONFIG_FILE.read_text().splitlines():
-        line = line.strip()
-        if '=' in line and not line.startswith('#'):
-            k, _, v = line.partition('=')
-            cfg[k.strip()] = v.strip()
-    return cfg.get('SECTION')
-
-
-def destination_dir(image_stem: str, section: str) -> Path:
-    return IMAGES_BASE / section / image_stem
+def destination_dir(image_stem: str) -> Path:
+    return INBOX_DIR / image_stem
 
 
 def wait_for_file_stable(path: Path, timeout=10) -> bool:
@@ -96,11 +86,7 @@ def handle_meta_file(path: Path):
         return
 
     stem = path.name[: -len('.meta.json')]
-    section = read_config()
-    if not section:
-        return
-
-    dest_dir = destination_dir(stem, section)
+    dest_dir = destination_dir(stem)
     if dest_dir.exists():
         try:
             meta = json.loads(path.read_text())
@@ -120,16 +106,11 @@ def handle_image_file(path: Path):
         log.info("SKIPPED  %s  —  no uppercase in name", filename)
         return
 
-    section = read_config()
-    if not section:
-        log.warning("SKIP %s — no SECTION set in %s", filename, CONFIG_FILE)
-        return
-
     if not wait_for_file_stable(path):
         return
 
     stem    = filename.rsplit('.', 1)[0]
-    dest_dir = destination_dir(stem, section)
+    dest_dir = destination_dir(stem)
     dest_dir.mkdir(parents=True, exist_ok=True)
 
     dest = dest_dir / filename
@@ -173,7 +154,9 @@ class DownloadsHandler(FileSystemEventHandler):
 
 def main():
     DOWNLOADS_DIR.mkdir(exist_ok=True)
-    log.info("Watching %s", DOWNLOADS_DIR)
+    log.info("Watching %s; captures go to %s", DOWNLOADS_DIR, INBOX_DIR)
+    if CONFIG_FILE.exists():
+        log.info("NOTE  %s is no longer used (SECTION is ignored); you can delete it", CONFIG_FILE)
 
     observer = Observer()
     observer.schedule(DownloadsHandler(), str(DOWNLOADS_DIR), recursive=False)

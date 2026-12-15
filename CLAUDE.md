@@ -20,7 +20,8 @@ Two-part image pipeline for Owen's Substack content workflow:
 | `Code.gs` | Google Apps Script — must be manually deployed at script.google.com after changes |
 | `watch-images.py` | Watchdog daemon — installed to `~/.local/bin/watch-images` |
 | `image-title-server.py` | Serves `~/.image-watch-title` on port 9876 — installed to `~/.local/bin/image-title-server` |
-| `setimage.sh` | Updates `~/.image-watch-config` and `~/.image-watch-title` — aliased as `setimage` in shell |
+| `setimage.sh` | Updates `~/.image-watch-title` — aliased as `setimage` in shell |
+| `tools/file-images` | Files `oat-assets/_inbox/<image>/` folders into the folder of the draft that uses them (dry run by default) |
 | `build-bookmarklet.sh` | Injects `SECRET_TOKEN` and `WEB_APP_URL` from `.credentials` and prints the minified bookmarklet (`npm run build`) |
 | `deploy.sh` | Runs the build, copies it to the clipboard, installs scripts, restarts services |
 | `docs/personal-pipeline.md` | Owen's watcher / title server / ledger setup, kept out of the public README |
@@ -39,7 +40,7 @@ Images route to `{series}-series/images/` with subdirectory routing:
 
 ## Config files (not committed)
 
-- `~/.image-watch-config` — `SERIES=water` / `PART=09`
+- `~/.image-watch-config` — no longer read (captures go to `oat-assets/_inbox/`)
 - `~/.image-watch-title` — plain text title string, e.g. `Part IX — The Global Water–Energy–Transport Corridors`
 
 ## Title server

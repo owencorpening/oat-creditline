@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # setimage <series> [part]
-# Updates ~/.image-watch-config and ~/.image-watch-title.
+# Updates ~/.image-watch-title (the post title the title server sends as column F).
+# Images no longer route by section: they go to oat-assets/_inbox/, and
+# tools/file-images files them into the draft that uses them.
 #
 # Usage:
-#   setimage water 09        → routes images + writes post title to ~/.image-watch-title
+#   setimage water 09        → writes post title to ~/.image-watch-title
 #   setimage cng 06
-#   setimage water           → series-level title, no part routing
+#   setimage water           → series-level title
 
 set -euo pipefail
 
-CONFIG="$HOME/.image-watch-config"
 TITLE_FILE="$HOME/.image-watch-title"
 
 if [[ $# -lt 1 ]]; then
@@ -64,20 +65,11 @@ get_title() {
 
 TITLE="$(get_title "$SERIES" "$PART")"
 
-# --- WRITE CONFIG ---
+# --- WRITE TITLE ---
 
-if [[ -n "$PART" ]]; then
-  SECTION="${SERIES}-series/part-${PART}"
-else
-  SECTION="${SERIES}-series"
-fi
-
-echo "SECTION=$SECTION" > "$CONFIG"
 echo "$TITLE" > "$TITLE_FILE"
 
 # --- CONFIRM ---
 
-DEST="$HOME/dev/oat-assets/$SECTION"
-echo "✅ Section: $SECTION"
-echo "   Title:   $TITLE"
-echo "   Dest:    $DEST"
+echo "✅ Title: $TITLE"
+echo "   Images go to ~/dev/oat-assets/_inbox/; file them with tools/file-images"
