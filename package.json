@@ -1,6 +1,6 @@
 {
-  "name": "image-capture",
-  "version": "1.0.1",
+  "name": "oat-creditline",
+  "version": "1.1.0",
   "description": "**Stop leaving images out of your articles because you forgot where you found them.**",
   "main": "bookmarklet.js",
   "scripts": {
@@ -11,16 +11,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/owencorpening/image-capture.git"
+    "url": "git+https://github.com/owencorpening/oat-creditline.git"
   },
   "keywords": [],
   "author": "Owen Corpening",
   "license": "MIT",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/owencorpening/image-capture/issues"
+    "url": "https://github.com/owencorpening/oat-creditline/issues"
   },
-  "homepage": "https://github.com/owencorpening/image-capture#readme",
+  "homepage": "https://github.com/owencorpening/oat-creditline#readme",
   "devDependencies": {
     "jest": "^30.3.0",
     "jsdom": "25.0.1",

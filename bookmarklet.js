@@ -1,4 +1,4 @@
-// Image Attribution Logger — Bookmarklet Source
+// CreditLine (formerly Image Attribution Logger) — Bookmarklet Source
 // Readable version. To install: minify and paste into a Chrome bookmark URL field.
 
 javascript:void((function () {

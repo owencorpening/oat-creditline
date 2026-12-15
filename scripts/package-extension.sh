@@ -12,8 +12,8 @@ if [ -n "$tag" ] && [ "$tag" != "v$version" ]; then
   exit 1
 fi
 mkdir -p dist
-out="$PWD/dist/image-attribution-logger-$version.zip"
+out="$PWD/dist/creditline-$version.zip"
 rm -f "$out"
 cd extension
 zip -q -r -X "$out" manifest.json background.js capture.js options.html options.js icons
-echo "Wrote dist/image-attribution-logger-$version.zip"
+echo "Wrote dist/creditline-$version.zip"
