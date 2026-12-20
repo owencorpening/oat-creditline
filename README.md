@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="brand/banner/image-attribution-logger-readme-1280x320-dark.png">
-  <img src="brand/banner/image-attribution-logger-readme-1280x320.png" alt="Image Attribution Logger: Log an image's source and credit to your own Google Sheet in one click." width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="brand/banner/creditline-readme-1280x320-dark.png">
+  <img src="brand/banner/creditline-readme-1280x320.png" alt="CreditLine: Log any image's credit line to your own Google Sheet in one click." width="100%">
 </picture>
 
 # CreditLine
