@@ -176,9 +176,17 @@ describe('bookmarklet build', () => {
     expect(bookmarklet).toContain('postTitle');
   });
 
-  test('uses per-site license names, not CC0', () => {
+  test('uses per-site license names, not CC0, for the stock sites', () => {
     expect(bookmarklet).toContain('Unsplash License');
-    expect(bookmarklet).not.toContain('CC0');
+    // CC0 appears only where a page states it (ccLicenseName), never in the stock-site table.
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'bookmarklet.js'), 'utf8');
+    const table = src.slice(src.indexOf('var LICENSES = {'), src.indexOf('};', src.indexOf('var LICENSES = {')));
+    expect(table).toContain('Unsplash License');
+    expect(table).not.toContain('CC0');
+  });
+
+  test('has no "%", which a javascript: bookmark would read as an escape', () => {
+    expect(bookmarklet).not.toContain('%');
   });
 
   test('downloads the image and its .meta.json sidecar', () => {

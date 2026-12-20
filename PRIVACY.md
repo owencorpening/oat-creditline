@@ -6,7 +6,7 @@ CreditLine, formerly Image Attribution Logger (the Chrome extension and the book
 
 ## What it handles
 
-When you click it, it reads from the page you are on: the page title, the page address, the photographer's name if the page shows one, the address of the image, and the license and creator the page states, if it states them. On a page other than Unsplash, Pexels or Pixabay, the extension shows you what it found before anything is saved; that happens in your browser, and nothing is sent until you click Save.
+When you click it, it reads from the page you are on: the page title, the page address, the photographer's name if the page shows one, the address of the image, and the license and creator the page states, if it states them. On a page other than Unsplash, Pexels or Pixabay, CreditLine (the extension or the bookmarklet) shows you what it found before anything is saved; that happens in your browser, and nothing is sent until you click Save.
 
 ## Where that goes
 

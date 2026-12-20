@@ -279,7 +279,8 @@ function showToast(lines, ok) {
 // Runs inside the page: shows what was found and lets the author correct it
 // before anything is saved. Resolves to the edited fields, or null if they
 // cancel. Self-contained, like scrapePage; a shadow root keeps the page's own
-// styles out.
+// styles out. bookmarklet.js carries a copy (tests keep the two the same), so
+// no "%" here: a javascript: bookmark would read it as an escape.
 function reviewCredit(found) {
   return new Promise(function (resolve) {
     var old = document.getElementById('ial-review');
@@ -297,8 +298,8 @@ function reviewCredit(found) {
       '.box{width:min(440px,92vw);background:#F4F1EA;color:#1E2A22;border-radius:10px;padding:18px 20px;' +
       'font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 32px rgba(0,0,0,.3)}' +
       'h2{font-size:16px;margin:0 0 4px}p{margin:0 0 12px;color:#4A5A50}' +
-      'label{display:block;font-weight:600;margin:10px 0 3px}' +
-      'input{width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid #9AA69E;border-radius:6px;font:inherit;font-weight:400;background:#fff;color:#1E2A22}' +
+      'label{display:flex;flex-direction:column;gap:3px;font-weight:600;margin:10px 0 0}' +
+      'input{box-sizing:border-box;padding:7px 8px;border:1px solid #9AA69E;border-radius:6px;font:inherit;font-weight:400;background:#fff;color:#1E2A22}' +
       '.row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}' +
       'button{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid #2D4E36;cursor:pointer}' +
       '.save{background:#2D4E36;color:#F4F1EA}.cancel{background:transparent;color:#2D4E36}' +
