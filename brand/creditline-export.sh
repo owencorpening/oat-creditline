@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Image Attribution Logger export pipeline
+# CreditLine export pipeline
 # Rebuilds exports/*.png and *.ico from the vector sources in exports/svg/.
-# Run from anywhere:  bash image-attribution-logger-export.sh
+# Run from anywhere:  bash creditline-export.sh
 # Needs rsvg-convert (librsvg) or cairosvg, and ImageMagick for the .ico files.
 # To change the artwork itself, use the brand kit (see notes.txt).
 
@@ -35,7 +35,7 @@ ico() {   # ico SOURCE.svg OUT.ico SIZE...
   echo "  ✓ $out"
 }
 
-echo "Image Attribution Logger exports -> $OUT"
+echo "CreditLine exports -> $OUT"
 ras "card-1280x640.svg" "github-social-1280x640.png" 1280 640
 ras "card-1200x630.svg" "og-image-1200x630.png" 1200 630
 ras "icon.svg" "chrome-extension-icon16.png" 16 16

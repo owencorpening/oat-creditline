@@ -44,7 +44,7 @@ def main():
     ws.freeze_panes = "A2"
 
     about = wb.create_sheet("About")
-    about["A1"] = "Image Attribution Logger log"
+    about["A1"] = "CreditLine log"
     about["A1"].font = Font(name="Arial", bold=True, size=14)
     lines = [
         "Captures land on the tab named Sheet1, one row each. Keep that tab's name and its column order, because the web app writes to them.",
