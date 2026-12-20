@@ -41,13 +41,13 @@ What it's for, in three cases: [docs/use-cases.md](docs/use-cases.md).
 
 [Extension, once the row is logged]
        ↓ saves to Downloads
-camelCaseName.ext (+ camelCaseName.meta.json if you turn it on)
+camelCaseName.ext + camelCaseName.meta.json (on unless you turn it off)
 ```
 
 1. **The extension** reads the clicked photo: on a search grid, that photo's own name, link and credit; on a photo page, the page's title, URL, photographer and best image
 2. **GET request** sends that metadata, with your secret token, to your web app URL
 3. **Apps Script** verifies the token (and rejects everything if none is set), fetches the photographer from the Unsplash or Pexels API when it can, builds the credit line and appends a row to your Sheet
-4. **Downloads**: only after the web app accepts the row, Chrome saves the image as `camelCaseName.ext` and, if you turn it on, a `camelCaseName.meta.json` (name, source URL, photographer, license, image URL). Where the Sheet says `MANUAL CHECK REQUIRED`, the `.meta.json` says `"license": "unknown"` with a `licenseReason`, so another tool, such as [Draftsman](https://github.com/owencorpening/Draftsman), can read it
+4. **Downloads**: only after the web app accepts the row, Chrome saves the image as `camelCaseName.ext` and, unless you turn it off, a `camelCaseName.meta.json` (name, source URL, photographer, license, image URL). Where the Sheet says `MANUAL CHECK REQUIRED`, the `.meta.json` says `"license": "unknown"` with a `licenseReason`, so another tool, such as [Draftsman](https://github.com/owencorpening/Draftsman), can read it
 5. **A toast** on the page shows the result, the name, photographer and license, and what was saved
 
 Prefer a bookmark to an extension? The [bookmarklet](#bookmarklet-no-extension) does the same job with fewer comforts.
@@ -95,7 +95,7 @@ Once it's on the Chrome Web Store, installing from there replaces steps 1–3.
 1. Open an image page or a search grid (Unsplash, Pexels, Pixabay or any page with an image)
 2. Right-click the photo → **Log this image**, or click the toolbar button to log the page's main image
 3. A toast in the corner says whether the row was logged, with the name, photographer and license
-4. The image lands in your Downloads folder as `camelCaseName.ext`; turn on the `.meta.json` file in the options if you want it
+4. The image lands in your Downloads folder as `camelCaseName.ext`, with its record beside it as `camelCaseName.meta.json`; turn that off in the options if you don't want it
 
 ## Where captures go
 

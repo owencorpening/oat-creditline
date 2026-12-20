@@ -86,6 +86,13 @@ describe('extension capture helpers', () => {
     expect(src).toContain("' isn\\u2019t one of them, and its license wasn\\u2019t read from the page. Check the page.'");
   });
 
+  test('the options page shows the .meta.json as on until it is turned off, as the service worker does', () => {
+    const bg = fs.readFileSync(ext('background.js'), 'utf8');
+    const opts = fs.readFileSync(ext('options.js'), 'utf8');
+    expect(bg).toMatch(/saveMeta: true,/);
+    expect(opts).toMatch(/saveMeta: true,/);
+  });
+
   test('a page whose address can’t be read gets its own reason', () => {
     expect(IAL.unknownLicenseReason('')).toMatch(/page address couldn’t be read/);
   });

@@ -87,7 +87,8 @@ describe('token', () => {
 
 describe('capture', () => {
   // Runs background.js's capture() with stubbed chrome.* and fetch.
-  function run(reply) {
+  // stored: what chrome.storage holds; get(defaults) fills in the rest, as Chrome does.
+  function run(reply, stored = {}) {
     const downloads = [];
     let notified;
     const sandbox = {
@@ -98,9 +99,8 @@ describe('capture', () => {
         contextMenus: { onClicked: { addListener() {} }, create() {} },
         action: { onClicked: { addListener() {} }, setBadgeBackgroundColor() {}, setBadgeText() {},
           setTitle: o => { notified = o.title; } },
-        storage: { local: { get: () => Promise.resolve({
-          webAppUrl: 'https://script.google.com/macros/s/X/exec', token: 't',
-          downloadImage: true, saveMeta: true, useTitleServer: false }) } },
+        storage: { local: { get: defaults => Promise.resolve({ ...defaults,
+          webAppUrl: 'https://script.google.com/macros/s/X/exec', token: 't', ...stored }) } },
         scripting: { executeScript: o => Promise.resolve(o.func === sandbox.scrapePage
           ? [{ result: { title: 'Blue wave', url: 'https://unsplash.com/photos/x', photographer: 'Ann', imageSrc: IMG } }]
           : []) },
@@ -115,10 +115,15 @@ describe('capture', () => {
     return new Promise(r => setTimeout(r, 20)).then(() => ({ downloads, notified }));
   }
 
-  test('a logged row downloads the image and its .meta.json', () =>
+  test('a logged row downloads the image and its .meta.json, which is on for an install that never changed it', () =>
     run('Success').then(({ downloads, notified }) => {
       expect(downloads.sort()).toEqual(['blueWave.jpg', 'blueWave.meta.json']);
       expect(notified).toMatch(/^✓ Logged/);
+    }));
+
+  test('turned off in the options, only the image is saved', () =>
+    run('Success', { saveMeta: false }).then(({ downloads }) => {
+      expect(downloads).toEqual(['blueWave.jpg']);
     }));
 
   test('a rejected token downloads nothing', () =>

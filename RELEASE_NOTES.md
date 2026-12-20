@@ -1,5 +1,6 @@
 # Unreleased
 
+- The `.meta.json` record is saved beside each image by default, so an image and where it came from travel together. That includes installs where the option was never changed; turn it off in the options to stop it.
 - `.meta.json`: a license CreditLine can't tell is written as `"license": "unknown"`, with a `licenseReason` saying why, instead of `MANUAL CHECK REQUIRED`. The page (`url`) and the image's own address (`imageSrc`) stay, so the original can be followed back. The Sheet keeps its wording, and so does `license.txt` from the watcher. Both the extension and the bookmarklet do this.
 
 # CreditLine 1.1.0

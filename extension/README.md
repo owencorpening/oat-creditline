@@ -6,7 +6,7 @@ What it adds over the bookmarklet:
 
 - **Right-click any image → Log this image**, or click the toolbar button to log the page's main image
 - A real result: it reads the web app's reply, so a wrong token shows as an error instead of a false "Logged!"
-- Downloads through Chrome's download manager, so CORS can't block them; optional `.meta.json` sidecar
+- Downloads through Chrome's download manager, so CORS can't block them; a `.meta.json` sidecar beside each image (on by default)
 - Settings (URL, token) live in the options page, not baked into code
 
 ## Try it unpacked
@@ -26,7 +26,7 @@ What it adds over the bookmarklet:
 | --- | --- |
 | `contextMenus` | The "Log this image" menu items |
 | `activeTab`, `scripting` | Reading the title, photographer and image URL of the tab you clicked in, and showing the result there |
-| `downloads` | Saving the image and the optional `.meta.json` |
+| `downloads` | Saving the image and its `.meta.json` |
 | `storage` | Keeping your web app URL, token and toggles in this browser |
 | `script.google.com`, `script.googleusercontent.com` | Sending the capture to your web app and reading its reply |
 | `localhost:9876` (optional, asked for only if you turn it on) | The optional post-title server |
