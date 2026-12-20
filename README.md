@@ -146,9 +146,10 @@ Built and tested in Chrome. Other browsers should work but haven't been tried.
 
 1. Open an image page (Unsplash, Pexels, Pixabay or any page with an image)
 2. Click **📸 Log Image**
-3. The bookmarklet sends the row to your Google Sheet **and** downloads the image automatically
-4. An alert shows the name, photographer and source, and whether the image downloaded
-5. The files land in your default Downloads folder as `camelCaseName.ext` and `camelCaseName.meta.json`
+3. Off Unsplash, Pexels and Pixabay, a dialog shows the creator, license and source page it read from the page, as the extension does; correct anything, then **Save**, or **Cancel** to save nothing
+4. The bookmarklet sends the row to your Google Sheet **and** downloads the image automatically
+5. An alert shows the name, photographer, license and source, and whether the image downloaded
+6. The files land in your default Downloads folder as `camelCaseName.ext` and `camelCaseName.meta.json`
 
 If the image host blocks cross-origin fetches (CORS), the alert says so and gives the filename to save it under by hand. Chrome may ask once to allow the page to download multiple files; allow it.
 
