@@ -1,5 +1,6 @@
-# Unreleased
+# CreditLine 1.2.0
 
+- New icon: a C over a gold credit line, in the toolbar and everywhere else CreditLine appears.
 - The extension reads the license a page states, not only Unsplash's, Pexels' and Pixabay's: Wikimedia Commons' license box, schema.org data (Flickr has it), a license link beside the image, a `rel="license"` link and Dublin Core tags. A Creative Commons link becomes its name, like `CC BY-SA 2.0`. License links in a page's head or footer are skipped: on Wikipedia, that's the license of the article's text.
 - On any page but those three, a small dialog shows the creator, license and source page before anything is saved, for you to check, correct or cancel. Cancelling saves nothing.
 - The `.meta.json` gains `licenseUrl` and `licenseFrom` (where the license was found, or "entered by you") for a license read from the page.

@@ -1,6 +1,6 @@
 {
   "name": "oat-creditline",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "**Stop leaving images out of your articles because you forgot where you found them.**",
   "main": "bookmarklet.js",
   "scripts": {
