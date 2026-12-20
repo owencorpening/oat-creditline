@@ -5,6 +5,7 @@ The extension version of the bookmarklet. Same backend: it sends each capture to
 What it adds over the bookmarklet:
 
 - **Right-click any image → Log this image**, or click the toolbar button to log the page's main image
+- Reads the license a page states (Wikimedia Commons, Flickr, schema.org, `rel="license"`, Dublin Core) and shows it, with the creator and source page, for you to check or correct before saving; on Unsplash, Pexels and Pixabay it uses the site's license without asking
 - A real result: it reads the web app's reply, so a wrong token shows as an error instead of a false "Logged!"
 - Downloads through Chrome's download manager, so CORS can't block them; a `.meta.json` sidecar beside each image (on by default)
 - Settings (URL, token) live in the options page, not baked into code

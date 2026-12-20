@@ -45,10 +45,11 @@ camelCaseName.ext + camelCaseName.meta.json (on unless you turn it off)
 ```
 
 1. **The extension** reads the clicked photo: on a search grid, that photo's own name, link and credit; on a photo page, the page's title, URL, photographer and best image
-2. **GET request** sends that metadata, with your secret token, to your web app URL
-3. **Apps Script** verifies the token (and rejects everything if none is set), fetches the photographer from the Unsplash or Pexels API when it can, builds the credit line and appends a row to your Sheet
-4. **Downloads**: only after the web app accepts the row, Chrome saves the image as `camelCaseName.ext` and, unless you turn it off, a `camelCaseName.meta.json` (name, source URL, photographer, license, image URL). Where the Sheet says `MANUAL CHECK REQUIRED`, the `.meta.json` says `"license": "unknown"` with a `licenseReason`, so another tool, such as [Draftsman](https://github.com/owencorpening/Draftsman), can read it
-5. **A toast** on the page shows the result, the name, photographer and license, and what was saved
+2. **The license**: on Unsplash, Pexels and Pixabay it's the site's own license. On any other page, the extension reads what the page states (Wikimedia Commons' license box, schema.org data, a license link beside the image such as Flickr's, a `rel="license"` link, Dublin Core tags) and **shows it to you before anything is saved**: the creator, the license and the source page, which you can correct, or cancel. A license link in the page's head or footer is skipped, since that's the license of the site's text (Wikipedia's). If the page states none and you type none, it's saved as `MANUAL CHECK REQUIRED`
+3. **GET request** sends that metadata, with your secret token, to your web app URL
+4. **Apps Script** verifies the token (and rejects everything if none is set), fetches the photographer from the Unsplash or Pexels API when it can, builds the credit line and appends a row to your Sheet
+5. **Downloads**: only after the web app accepts the row, Chrome saves the image as `camelCaseName.ext` and, unless you turn it off, a `camelCaseName.meta.json` (name, source URL, photographer, license, image URL, and for a license read from the page, its link and where it was found). Where the Sheet says `MANUAL CHECK REQUIRED`, the `.meta.json` says `"license": "unknown"` with a `licenseReason`, so another tool, such as [Draftsman](https://github.com/owencorpening/Draftsman), can read it
+6. **A toast** on the page shows the result, the name, photographer and license, and what was saved
 
 Prefer a bookmark to an extension? The [bookmarklet](#bookmarklet-no-extension) does the same job with fewer comforts.
 

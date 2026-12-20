@@ -1,12 +1,12 @@
 # Privacy policy — CreditLine
 
-Last updated: 29 November 2026
+Last updated: 20 December 2026
 
 CreditLine, formerly Image Attribution Logger (the Chrome extension and the bookmarklet), is free software by Owen Corpening, published as part of Owen's Applied Thinking.
 
 ## What it handles
 
-When you click it, it reads from the page you are on: the page title, the page address, the photographer's name if the page shows one, and the address of the image.
+When you click it, it reads from the page you are on: the page title, the page address, the photographer's name if the page shows one, the address of the image, and the license and creator the page states, if it states them. On a page other than Unsplash, Pexels or Pixabay, the extension shows you what it found before anything is saved; that happens in your browser, and nothing is sent until you click Save.
 
 ## Where that goes
 

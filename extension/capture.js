@@ -44,20 +44,81 @@
     return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(String(url || '').trim());
   }
 
+  // A Creative Commons license's name from its link: CC BY-SA 4.0, CC0 1.0,
+  // Public Domain Mark 1.0. Empty for anything else.
+  function ccLicenseName(url) {
+    var m = String(url || '').match(/creativecommons\.org\/licenses\/(by(?:-nc)?(?:-sa|-nd)?)\/(\d+(?:\.\d+)?)/i);
+    if (m) return 'CC ' + m[1].toUpperCase() + ' ' + m[2];
+    m = String(url || '').match(/creativecommons\.org\/publicdomain\/(zero|mark)\/(\d+(?:\.\d+)?)/i);
+    if (m) return (m[1].toLowerCase() === 'zero' ? 'CC0 ' : 'Public Domain Mark ') + m[2];
+    return '';
+  }
+
+  // The license, and where it came from: the stock site's own license by its
+  // address; else what the page states (credit, from readPageCredit); else
+  // MANUAL CHECK REQUIRED.
+  function chooseLicense(url, credit) {
+    var bySite = detectLicense(url);
+    if (bySite !== 'MANUAL CHECK REQUIRED') return { license: bySite, licenseUrl: '', from: 'site' };
+    credit = credit || {};
+    var name = ccLicenseName(credit.licenseUrl) || ccLicenseName(credit.licenseText) || String(credit.licenseText || '').trim();
+    if (!name && credit.licenseUrl) name = credit.licenseUrl;
+    if (name) return { license: name, licenseUrl: credit.licenseUrl || '', from: credit.how || 'the page' };
+    return { license: 'MANUAL CHECK REQUIRED', licenseUrl: '', from: '' };
+  }
+
   // Turns what was scraped from the page (plus a right-clicked image, if any)
   // into the capture the web app expects.
   function buildCapture(page, clickedSrc, postTitle) {
     var name = toCamelCase(page.title) || 'newImage';
     var imageSrc = clickedSrc || page.imageSrc || '';
+    var lic = chooseLicense(page.url, page.credit);
+    var creator = page.photographer || (page.credit && page.credit.creator) || '';
     return {
       name: name,
       url: page.url,
-      photographer: page.photographer || 'UNKNOWN',
-      license: detectLicense(page.url),
+      photographer: creator || 'UNKNOWN',
+      license: lic.license,
+      licenseUrl: lic.licenseUrl,
+      licenseFrom: lic.from,
       postTitle: (postTitle || '').trim(),
       imageSrc: imageSrc,
       filename: name + getExt(imageSrc)
     };
+  }
+
+  // Only a stock site's license is known for certain; anything else is shown to
+  // the author to check or correct before it is saved.
+  function needsReview(capture) {
+    return capture.licenseFrom !== 'site';
+  }
+
+  // The author's corrections from the review dialog, applied to a capture. A
+  // license they changed is theirs: its link is dropped unless they pasted a
+  // Creative Commons link, which is turned into its name. Emptied, it is unknown.
+  function applyReview(capture, edited) {
+    var out = {};
+    Object.keys(capture).forEach(function (k) { out[k] = capture[k]; });
+    var creator = String(edited.photographer || '').trim();
+    out.photographer = creator || 'UNKNOWN';
+    var url = String(edited.url || '').trim();
+    if (url) out.url = url;
+    var license = String(edited.license || '').trim();
+    if (license !== capture.license) {
+      var cc = ccLicenseName(license);
+      if (cc) {
+        out.license = cc;
+        out.licenseUrl = /^https?:/i.test(license) ? license : '';
+      } else if (license && license !== 'MANUAL CHECK REQUIRED') {
+        out.license = license;
+        out.licenseUrl = '';
+      } else {
+        out.license = 'MANUAL CHECK REQUIRED';
+        out.licenseUrl = '';
+      }
+      out.licenseFrom = out.license === 'MANUAL CHECK REQUIRED' ? '' : 'entered by you';
+    }
+    return out;
   }
 
   // The token as Apps Script stores it. Takes a pasted .credentials line
@@ -109,6 +170,8 @@
       license: known ? capture.license : 'unknown'
     };
     if (!known) meta.licenseReason = unknownLicenseReason(capture.url);
+    if (known && capture.licenseUrl) meta.licenseUrl = capture.licenseUrl;
+    if (known && capture.licenseFrom && capture.licenseFrom !== 'site') meta.licenseFrom = capture.licenseFrom;
     meta.imageSrc = capture.imageSrc;
     return JSON.stringify(meta, null, 2);
   }
@@ -124,6 +187,10 @@
     buildRequestUrl: buildRequestUrl,
     parseResult: parseResult,
     metaJson: metaJson,
+    ccLicenseName: ccLicenseName,
+    chooseLicense: chooseLicense,
+    needsReview: needsReview,
+    applyReview: applyReview,
     unknownLicenseReason: unknownLicenseReason
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

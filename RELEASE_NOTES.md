@@ -1,5 +1,9 @@
 # Unreleased
 
+- The extension reads the license a page states, not only Unsplash's, Pexels' and Pixabay's: Wikimedia Commons' license box, schema.org data (Flickr has it), a license link beside the image, a `rel="license"` link and Dublin Core tags. A Creative Commons link becomes its name, like `CC BY-SA 2.0`. License links in a page's head or footer are skipped: on Wikipedia, that's the license of the article's text.
+- On any page but those three, a small dialog shows the creator, license and source page before anything is saved, for you to check, correct or cancel. Cancelling saves nothing.
+- The `.meta.json` gains `licenseUrl` and `licenseFrom` (where the license was found, or "entered by you") for a license read from the page.
+- The bookmarklet is unchanged: it still knows only the three sites' licenses.
 - The `.meta.json` record is saved beside each image by default, so an image and where it came from travel together. That includes installs where the option was never changed; turn it off in the options to stop it.
 - `.meta.json`: a license CreditLine can't tell is written as `"license": "unknown"`, with a `licenseReason` saying why, instead of `MANUAL CHECK REQUIRED`. The page (`url`) and the image's own address (`imageSrc`) stay, so the original can be followed back. The Sheet keeps its wording, and so does `license.txt` from the watcher. Both the extension and the bookmarklet do this.
 
