@@ -88,12 +88,17 @@ describe('token', () => {
 describe('capture', () => {
   // Runs background.js's capture() with stubbed chrome.* and fetch.
   // stored: what chrome.storage holds; get(defaults) fills in the rest, as Chrome does.
-  function run(reply, stored = {}) {
+  // page: what scrapePage finds; answer: what the review dialog resolves to (null = cancel).
+  const UNSPLASH_PAGE = { title: 'Blue wave', url: 'https://unsplash.com/photos/x', photographer: 'Ann', imageSrc: IMG };
+  function run(reply, stored = {}, { page = UNSPLASH_PAGE, answer } = {}) {
     const downloads = [];
+    const sent = [];
+    const metas = [];
     let notified;
+    let reviewed = null;
     const sandbox = {
       URLSearchParams, btoa, unescape, encodeURIComponent, Promise, console,
-      fetch: () => Promise.resolve({ status: 200, text: () => Promise.resolve(reply) }),
+      fetch: url => { sent.push(new URL(url).searchParams); return Promise.resolve({ status: 200, text: () => Promise.resolve(reply) }); },
       chrome: {
         runtime: { onInstalled: { addListener() {} }, openOptionsPage() {} },
         contextMenus: { onClicked: { addListener() {} }, create() {} },
@@ -101,10 +106,16 @@ describe('capture', () => {
           setTitle: o => { notified = o.title; } },
         storage: { local: { get: defaults => Promise.resolve({ ...defaults,
           webAppUrl: 'https://script.google.com/macros/s/X/exec', token: 't', ...stored }) } },
-        scripting: { executeScript: o => Promise.resolve(o.func === sandbox.scrapePage
-          ? [{ result: { title: 'Blue wave', url: 'https://unsplash.com/photos/x', photographer: 'Ann', imageSrc: IMG } }]
-          : []) },
-        downloads: { download: o => { downloads.push(o.filename); return Promise.resolve(1); } },
+        scripting: { executeScript: o => {
+          if (o.func === sandbox.scrapePage) return Promise.resolve([{ result: page }]);
+          if (o.func === sandbox.reviewCredit) { reviewed = o.args[0]; return Promise.resolve([{ result: answer }]); }
+          return Promise.resolve([]);
+        } },
+        downloads: { download: o => {
+          downloads.push(o.filename);
+          if (o.filename.endsWith('.meta.json')) metas.push(JSON.parse(Buffer.from(o.url.split(',')[1], 'base64').toString('utf8')));
+          return Promise.resolve(1);
+        } },
       },
     };
     sandbox.self = sandbox;
@@ -112,7 +123,7 @@ describe('capture', () => {
     vm.createContext(sandbox);
     vm.runInContext(bgSrc, sandbox);
     sandbox.capture({ id: 1, title: 'Blue wave', url: 'https://unsplash.com/photos/x' }, IMG);
-    return new Promise(r => setTimeout(r, 20)).then(() => ({ downloads, notified }));
+    return new Promise(r => setTimeout(r, 20)).then(() => ({ downloads, notified, sent, metas, reviewed }));
   }
 
   test('a logged row downloads the image and its .meta.json, which is on for an install that never changed it', () =>
@@ -125,6 +136,51 @@ describe('capture', () => {
     run('Success', { saveMeta: false }).then(({ downloads }) => {
       expect(downloads).toEqual(['blueWave.jpg']);
     }));
+
+  test('a stock site’s license is saved without asking', () =>
+    run('Success').then(({ reviewed, sent }) => {
+      expect(reviewed).toBeNull();
+      expect(sent[0].get('license')).toBe('Unsplash License');
+    }));
+
+  const COMMONS = {
+    title: 'Harbor light', url: 'https://commons.wikimedia.org/wiki/File:Harbor.jpg', photographer: '', imageSrc: IMG,
+    credit: { licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', licenseText: 'CC BY-SA 4.0', creator: 'Kim Lee', how: 'the Wikimedia Commons license box' },
+  };
+
+  test('a page that states its license is shown for checking, and saved as found', () =>
+    run('Success', {}, { page: COMMONS, answer: { photographer: 'Kim Lee', license: 'CC BY-SA 4.0', url: COMMONS.url } })
+      .then(({ reviewed, sent, metas }) => {
+        expect(reviewed).toEqual({ photographer: 'Kim Lee', license: 'CC BY-SA 4.0', url: COMMONS.url, licenseFrom: 'the Wikimedia Commons license box' });
+        expect(sent[0].get('license')).toBe('CC BY-SA 4.0');
+        expect(sent[0].get('photographer')).toBe('Kim Lee');
+        expect(metas[0]).toMatchObject({ license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', licenseFrom: 'the Wikimedia Commons license box', photographer: 'Kim Lee' });
+      }));
+
+  test('the author’s corrections are what is saved', () =>
+    run('Success', {}, { page: COMMONS, answer: { photographer: 'K. Lee', license: 'CC BY 2.0', url: COMMONS.url } })
+      .then(({ sent, metas }) => {
+        expect(sent[0].get('license')).toBe('CC BY 2.0');
+        expect(sent[0].get('photographer')).toBe('K. Lee');
+        expect(metas[0]).toMatchObject({ license: 'CC BY 2.0', licenseFrom: 'entered by you' });
+        expect(metas[0].licenseUrl).toBeUndefined();
+      }));
+
+  test('cancelling saves nothing', () =>
+    run('Success', {}, { page: COMMONS, answer: null }).then(({ sent, downloads }) => {
+      expect(sent).toEqual([]);
+      expect(downloads).toEqual([]);
+    }));
+
+  test('a page that says nothing is shown too, and saved as license unknown when left blank', () =>
+    run('Success', {}, { page: { title: 'Harbor', url: 'https://news.example/h', photographer: '', imageSrc: IMG, credit: { licenseUrl: '', licenseText: '', creator: '', how: '' } },
+      answer: { photographer: '', license: 'MANUAL CHECK REQUIRED', url: 'https://news.example/h' } })
+      .then(({ reviewed, sent, metas }) => {
+        expect(reviewed.licenseFrom).toBe('');
+        expect(reviewed.license).toBe('');
+        expect(sent[0].get('license')).toBe('MANUAL CHECK REQUIRED');
+        expect(metas[0]).toMatchObject({ license: 'unknown', photographer: 'UNKNOWN' });
+      }));
 
   test('a rejected token downloads nothing', () =>
     run('Unauthorized').then(({ downloads, notified }) => {

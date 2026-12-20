@@ -26,7 +26,7 @@ describe('extension capture helpers', () => {
       'https://images.unsplash.com/clicked.png', ' Part IX ');
     expect(cap).toEqual({
       name: 'blueOceanWaveUnsplash', url: 'https://unsplash.com/photos/abc', photographer: 'UNKNOWN',
-      license: 'Unsplash License', postTitle: 'Part IX', imageSrc: 'https://images.unsplash.com/clicked.png',
+      license: 'Unsplash License', licenseUrl: '', licenseFrom: 'site', postTitle: 'Part IX', imageSrc: 'https://images.unsplash.com/clicked.png',
       filename: 'blueOceanWaveUnsplash.png',
     });
   });
