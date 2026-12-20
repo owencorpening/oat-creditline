@@ -1,5 +1,5 @@
 /* global IAL */
-var FIELDS = { webAppUrl: '', token: '', downloadImage: true, saveMeta: false, useTitleServer: false };
+var FIELDS = { webAppUrl: '', token: '', downloadImage: true, saveMeta: true, useTitleServer: false };
 var $ = function (id) { return document.getElementById(id); };
 
 chrome.storage.local.get(FIELDS).then(function (s) {

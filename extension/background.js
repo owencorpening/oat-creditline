@@ -5,7 +5,7 @@ var DEFAULTS = {
   webAppUrl: '',
   token: '',
   downloadImage: true,
-  saveMeta: false,
+  saveMeta: true,
   useTitleServer: false
 };
 

@@ -12,7 +12,7 @@ When you click it, it reads from the page you are on: the page title, the page a
 
 - **To your own Google Apps Script web app**, the one you deploy in your own Google account, which writes the row to your own Google Sheet. The author has no access to your web app, your Sheet or the data.
 - **Your web app** may look up the photographer with the Unsplash or Pexels API, sending them the photo's ID, using API keys you add yourself.
-- **To your Downloads folder**, if you leave image download on: the image itself, and a `.meta.json` file if you turn that on.
+- **To your Downloads folder**: the image itself, if you leave image download on, and a `.meta.json` file recording where it came from, unless you turn that off.
 - **To `http://localhost:9876`**, only if you turn on the optional title server, which runs on your own computer.
 
 Nothing is sent to the author or to any other server. There is no analytics, tracking or advertising.
