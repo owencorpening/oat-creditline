@@ -88,14 +88,29 @@
     return { ok: false, message: 'Unexpected reply from your web app. Is the URL the /exec one?' };
   }
 
+  // Why a capture's license is unknown, for tools and people reading the .meta.json.
+  function unknownLicenseReason(url) {
+    var host = hostOf(url);
+    if (!host) return 'The page address couldn\u2019t be read, so where the image came from is unknown.';
+    return 'CreditLine reads a license only from Unsplash, Pexels and Pixabay; ' + host +
+      ' isn\u2019t one of them, and its license wasn\u2019t read from the page. Check the page.';
+  }
+
+  // The provenance sidecar. The Sheet says MANUAL CHECK REQUIRED for a license it
+  // can't tell; here it is "unknown" with the reason, so other tools (Draftsman)
+  // read it without knowing CreditLine's wording. The page (url) and the image's own
+  // address (imageSrc) stay, so the original can be followed back.
   function metaJson(capture) {
-    return JSON.stringify({
+    var known = !!capture.license && capture.license !== 'MANUAL CHECK REQUIRED';
+    var meta = {
       name: capture.name,
       url: capture.url,
       photographer: capture.photographer,
-      license: capture.license,
-      imageSrc: capture.imageSrc
-    }, null, 2);
+      license: known ? capture.license : 'unknown'
+    };
+    if (!known) meta.licenseReason = unknownLicenseReason(capture.url);
+    meta.imageSrc = capture.imageSrc;
+    return JSON.stringify(meta, null, 2);
   }
 
   var api = {
@@ -108,7 +123,8 @@
     buildCapture: buildCapture,
     buildRequestUrl: buildRequestUrl,
     parseResult: parseResult,
-    metaJson: metaJson
+    metaJson: metaJson,
+    unknownLicenseReason: unknownLicenseReason
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IAL = api;

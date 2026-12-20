@@ -57,6 +57,38 @@ describe('extension capture helpers', () => {
     expect(IAL.parseResult(200, '<html>login</html>').ok).toBe(false);
     expect(IAL.parseResult(500, '').ok).toBe(false);
   });
+
+  test('.meta.json keeps a known license as the Sheet has it', () => {
+    const cap = IAL.buildCapture({ title: 'Blue Wave', url: 'https://unsplash.com/photos/a', photographer: 'Ann', imageSrc: 'https://images.unsplash.com/a?fm=jpg' }, '', '');
+    expect(JSON.parse(IAL.metaJson(cap))).toEqual({
+      name: 'blueWave', url: 'https://unsplash.com/photos/a', photographer: 'Ann', license: 'Unsplash License', imageSrc: 'https://images.unsplash.com/a?fm=jpg'
+    });
+  });
+
+  test('.meta.json says "unknown", with why, where the Sheet says MANUAL CHECK REQUIRED, and keeps both addresses', () => {
+    const cap = IAL.buildCapture({ title: 'Harbor Story', url: 'https://www.news.example/harbor', photographer: '', imageSrc: 'https://cdn.news.example/h.jpg' }, '', '');
+    expect(cap.license).toBe('MANUAL CHECK REQUIRED');
+    const meta = JSON.parse(IAL.metaJson(cap));
+    expect(meta.license).toBe('unknown');
+    expect(meta.licenseReason).toMatch(/^CreditLine reads a license only from Unsplash, Pexels and Pixabay; news\.example isn’t one of them/);
+    expect(meta.url).toBe('https://www.news.example/harbor');
+    expect(meta.imageSrc).toBe('https://cdn.news.example/h.jpg');
+    expect(meta.photographer).toBe('UNKNOWN');
+    expect(Object.keys(meta)).toEqual(['name', 'url', 'photographer', 'license', 'licenseReason', 'imageSrc']);
+  });
+
+  test('the bookmarklet writes the same "unknown" and reason as the extension', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'bookmarklet.js'), 'utf8');
+    expect(src).toContain("license: known ? imageLicense : 'unknown'");
+    // Same wording before and after the host, which each fills in its own way.
+    expect(IAL.unknownLicenseReason('https://news.example/x')).toMatch(/^CreditLine reads a license only from Unsplash, Pexels and Pixabay; news\.example isn’t one of them, and its license wasn’t read from the page\. Check the page\.$/);
+    expect(src).toContain("'CreditLine reads a license only from Unsplash, Pexels and Pixabay; ' + host +");
+    expect(src).toContain("' isn\\u2019t one of them, and its license wasn\\u2019t read from the page. Check the page.'");
+  });
+
+  test('a page whose address can’t be read gets its own reason', () => {
+    expect(IAL.unknownLicenseReason('')).toMatch(/page address couldn’t be read/);
+  });
 });
 
 describe('extension package', () => {

@@ -68,8 +68,11 @@ def wait_for_file_stable(path: Path, timeout=10) -> bool:
 def write_provenance(dest_dir: Path, meta: dict):
     if meta.get('url'):
         (dest_dir / 'url.txt').write_text(meta['url'])
-    if meta.get('license'):
-        (dest_dir / 'license.txt').write_text(meta['license'])
+    license = meta.get('license')
+    if license:
+        # The .meta.json says "unknown" (with a licenseReason) where the Sheet
+        # says MANUAL CHECK REQUIRED; license.txt keeps the Sheet's wording.
+        (dest_dir / 'license.txt').write_text('MANUAL CHECK REQUIRED' if license == 'unknown' else license)
     photographer = meta.get('photographer', '')
     if photographer and photographer != 'UNKNOWN':
         (dest_dir / 'photographer.txt').write_text(photographer)
