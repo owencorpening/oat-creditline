@@ -28,6 +28,8 @@ Built for Substack writers, bloggers and other writers who want proper credit li
 
 **Privacy in one line:** it reads only the page you click on and sends that only to your own web app and your own Downloads folder.
 
+What it's for, in three cases: [docs/use-cases.md](docs/use-cases.md).
+
 ## How it works
 
 ```text
