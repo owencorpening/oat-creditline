@@ -117,15 +117,18 @@ javascript:void((function () {
   }
 
   // Provenance sidecar: watch-images.py turns it into url.txt / license.txt /
-  // photographer.txt next to the routed image, then deletes it.
+  // photographer.txt next to the routed image, then deletes it. A license the
+  // Sheet calls MANUAL CHECK REQUIRED is "unknown" here, with the reason, as in
+  // the extension's metaJson() (extension/capture.js); keep the two in step.
   function downloadMeta() {
-    var meta = JSON.stringify({
-      name:         suggestedName,
-      url:          pageURL,
-      photographer: photographer,
-      license:      imageLicense,
-      imageSrc:     imageSrc || ''
-    }, null, 2);
+    var known = imageLicense !== 'MANUAL CHECK REQUIRED';
+    var record = { name: suggestedName, url: pageURL, photographer: photographer, license: known ? imageLicense : 'unknown' };
+    if (!known) {
+      record.licenseReason = 'CreditLine reads a license only from Unsplash, Pexels and Pixabay; ' + host +
+        ' isn\u2019t one of them, and its license wasn\u2019t read from the page. Check the page.';
+    }
+    record.imageSrc = imageSrc || '';
+    var meta = JSON.stringify(record, null, 2);
     saveBlob(new Blob([meta], { type: 'application/json' }), suggestedName + '.meta.json');
   }
 

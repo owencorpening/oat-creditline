@@ -47,7 +47,7 @@ camelCaseName.ext (+ camelCaseName.meta.json if you turn it on)
 1. **The extension** reads the clicked photo: on a search grid, that photo's own name, link and credit; on a photo page, the page's title, URL, photographer and best image
 2. **GET request** sends that metadata, with your secret token, to your web app URL
 3. **Apps Script** verifies the token (and rejects everything if none is set), fetches the photographer from the Unsplash or Pexels API when it can, builds the credit line and appends a row to your Sheet
-4. **Downloads**: only after the web app accepts the row, Chrome saves the image as `camelCaseName.ext` and, if you turn it on, a `camelCaseName.meta.json` (name, source URL, photographer, license, image URL)
+4. **Downloads**: only after the web app accepts the row, Chrome saves the image as `camelCaseName.ext` and, if you turn it on, a `camelCaseName.meta.json` (name, source URL, photographer, license, image URL). Where the Sheet says `MANUAL CHECK REQUIRED`, the `.meta.json` says `"license": "unknown"` with a `licenseReason`, so another tool, such as [Draftsman](https://github.com/owencorpening/Draftsman), can read it
 5. **A toast** on the page shows the result, the name, photographer and license, and what was saved
 
 Prefer a bookmark to an extension? The [bookmarklet](#bookmarklet-no-extension) does the same job with fewer comforts.
