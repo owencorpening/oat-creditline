@@ -1,5 +1,6 @@
 node_modules/
-.image-watch-config
-.credentials
 dist/
+# Left over in older checkouts from the retired bookmarklet and watcher; never commit them.
+.credentials
+.image-watch-config
 __pycache__/

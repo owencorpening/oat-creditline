@@ -4,31 +4,24 @@
 # docs/listing-video/script.md.
 #
 #   tools/render-listing-video.sh
-#   SHEET=0 tools/render-listing-video.sh     # without the Sheet shot
 #   CLIPS=DIR RAW=DIR OUT=DIR tools/render-listing-video.sh
 #
 # Inputs (nothing here is committed):
 #   $CLIPS  ~/Videos/creditline-listing/clips/  from tools/record-listing.mjs:
-#           pexels.mp4, commons.mp4, downloads.mp4, meta.mp4 (unsplash.mp4 is the
+#           pexels.mp4, commons.mp4, downloads.mp4, sidecar.mp4 (unsplash.mp4 is the
 #           stand-in when there's no menu take), and results.json, whose marks
 #           (seconds into each clip) give the in-points.
-#   $RAW    ~/Videos/creditline-listing/raw/  Owen's Spectacle takes, any
-#           extension: menu.* (right-click, Log this image, the toast) and
-#           sheet.* (the new row in his Sheet). Spectacle films the whole
-#           screen; MENU_BOX and SHEET_BOX crop it (below).
+#   $RAW    ~/Videos/creditline-listing/raw/  Owen's Spectacle take, any
+#           extension: menu.* (right-click, Log this image, the toast).
+#           Spectacle films the whole screen; MENU_BOX crops it (below).
 # Writes $OUT/creditline-listing-1280x720.mp4 (default OUT is
 # ~/Videos/creditline-listing) and $OUT/frames/, one frame from the middle of
 # every shot, named by its time in the video.
 #
-# The Sheet shot is the only place the Sheet appears, so it can be cut
-# (SHEET=0) when the Sheet is retired. SHEET=auto (default) keeps it when
-# raw/sheet.* exists.
-#
-# In-points for Owen's takes (seconds into the file): MENU_IN is about 1 s
-# before his right-click; SHEET_IN is when the row is in view. Spectacle's
-# "Recording" notice covers a corner for the first few seconds, so start after
-# it. Crops are x,y,w,h as fractions of the frame: keep the address bar of the
-# Sheet out (its ID is in it) and the taskbar out of both.
+# In-point for Owen's take (seconds into the file): MENU_IN is about 1 s
+# before his right-click. Spectacle's "Recording" notice covers a corner for
+# the first few seconds, so start after it. The crop is x,y,w,h as fractions
+# of the frame: keep the taskbar out.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -37,11 +30,8 @@ CLIPS="${CLIPS:-$BASE/clips}"
 RAW="${RAW:-$BASE/raw}"
 OUT="${OUT:-$BASE}"
 WORK="$OUT/.render-work"
-SHEET="${SHEET:-auto}"
 MENU_IN="${MENU_IN:-5}"
 MENU_BOX="${MENU_BOX:-0,0,1,1}"
-SHEET_IN="${SHEET_IN:-5}"
-SHEET_BOX="${SHEET_BOX:-0,0.12,1,0.82}"
 W=1280; H=720; FPS=25
 INK=0x1E2226; LIMESTONE=0xF4F1EA; SAGE_LIGHT=0xA9CDB2
 
@@ -175,17 +165,8 @@ fi
 
 d=$(find_clip "$CLIPS" downloads)
 [ -n "$d" ] && add "$d" 0.5 4.5 top "The image lands in Downloads, named to match..." bottom || missing+=("clips/downloads.mp4: shot 6 left out")
-m=$(find_clip "$CLIPS" meta)
-[ -n "$m" ] && add "$m" 0.5 5.5 top "...with a .meta.json record of its credit beside it." bottom || missing+=("clips/meta.mp4: shot 7 left out")
-
-sheet=$(find_clip "$RAW" sheet)
-if [ "$SHEET" != 0 ] && [ -n "$sheet" ]; then
-  add "$sheet" "$SHEET_IN" 6 "box:$SHEET_BOX" "Each capture is also a row in your own Google Sheet." bottom
-elif [ "$SHEET" = 1 ]; then
-  echo "SHEET=1 but no $RAW/sheet.*" >&2; exit 1
-elif [ "$SHEET" != 0 ]; then
-  missing+=("raw/sheet.* (Owen's Sheet take): shot 8 left out")
-fi
+m=$(find_clip "$CLIPS" sidecar)
+[ -n "$m" ] && add "$m" 0.5 5.5 top "...and its credit record beside it, ready for Draftsman." bottom || missing+=("clips/sidecar.mp4: shot 7 left out")
 
 add card:end 0 6 card "" ""
 

@@ -1,27 +1,19 @@
 # CreditLine listing video: script
 
-A short video for the Chrome Web Store listing: about 51 seconds with the
-Sheet shot, 45 without it. 1280x720, silent, burned-in captions, CreditLine
-title and end cards.
+A short video for the Chrome Web Store listing: about 45 seconds. 1280x720,
+silent, burned-in captions, CreditLine title and end cards.
 
 How to record it: [recording-steps.md](recording-steps.md). Rendered by
 `tools/render-listing-video.sh`; the extension shots are recorded by
 `tools/record-listing.mjs`. Nothing recorded or rendered is committed: it all
 goes to `~/Videos/creditline-listing/`.
 
-## Before filming: the Sheet
+## Before filming
 
-Owen's plan for CreditLine (2026-12-20) drops the Google Sheet and retires the
-bookmarklet. As of 2026-12-22 that hasn't landed: the extension still needs a
-web app URL and token, and its toast still begins "✓ Logged to your Sheet".
-So:
-
-- The Sheet appears in one shot only, shot 8, which can be cut
-  (`SHEET=0 tools/render-listing-video.sh`). No other shot or caption names it.
-- The toast's own first line says "Logged to your Sheet" in shots 2, 3 and 5.
-  That's the extension's real text, so it can't be edited out honestly.
-  **Film the final takes after the Sheet change lands**, when the toast says
-  what the new version does. Takes before then are rehearsals.
+This script is for CreditLine 2.0: no Google Sheet, no setup, and each capture
+saved to `Downloads/CreditLine` with a `.json` record beside it. The toast's
+first line is "✓ Saved to Downloads/CreditLine". Takes made with 1.2.0, whose
+toast said "Logged to your Sheet", can't be used.
 
 ## Rules for every shot
 
@@ -29,7 +21,7 @@ So:
   Pexels, Wikimedia Commons.
 - Never a price, and never a product domain (the cards carry none; keep
   CreditLine's site and repo out of every frame).
-- Never the options page, the web app URL or the token.
+- Never the options page.
 - The Chrome profile is the demo one, `~/.config/creditline-demo-chrome`, never
   Owen's everyday profile.
 
@@ -38,7 +30,7 @@ So:
 Times are in the finished video. "Recorder" shots come from
 `node tools/record-listing.mjs`; "Owen" shots he films with Spectacle (see
 recording-steps.md), because Playwright can't film Chrome's native right-click
-menu, and the Sheet needs his Google sign-in.
+menu.
 
 | # | Time | Length | Who | Page / source | What happens | Caption |
 |---|------|--------|-----|---------------|--------------|---------|
@@ -47,12 +39,11 @@ menu, and the Sheet needs his Google sign-in.
 | 3 | 0:12 | 6 s | Recorder (`pexels`) | Pexels: [red lighthouse on top of hills](https://www.pexels.com/photo/red-lighthouse-on-top-of-hills-beside-sea-693751/), Mauricio Artieda | The toast, zoomed 1.5x on the corner: photographer, Pexels License, saved files | (top) "Pexels too: photographer and license, read for you." |
 | 4 | 0:18 | ~6 s | Recorder (`commons`) | Wikimedia Commons: [Belle Tout lighthouse March 2017](https://commons.wikimedia.org/wiki/File:Belle_Tout_lighthouse_March_2017.jpg), Arild Vågen, CC BY-SA 4.0 | "Check the credit before saving" opens with creator, license and source page read from the page's license box; the pointer goes to Save | "On other sites, it reads the license the page states..." |
 | 5 | 0:24 | 5 s | Recorder (`commons`) | same | Save; the toast with Arild Vågen and CC BY-SA 4.0 | (top) "...and you check it before anything is saved." |
-| 6 | 0:29 | 4.5 s | Recorder (`downloads`) | `chrome://downloads` | The image and its `.meta.json`, both "Downloaded by extension: CreditLine", named to match | "The image lands in Downloads, named to match..." |
-| 7 | 0:34 | 5.5 s | Recorder (`meta`) | the `.meta.json`, opened in a tab | name, url, photographer, license, imageSrc | "...with a .meta.json record of its credit beside it." |
-| 8 | 0:39 | 6 s | **Owen** (`raw/sheet.*`), **cuttable** | his CreditLine Sheet, signed in to Google | The new rows from shots 2–5, scrolled into view | "Each capture is also a row in your own Google Sheet." |
-| 9 | 0:45 | 6 s | card | End card | Wordmark, "Photographer, license and source, saved with every image.", "Add CreditLine to Chrome" | — |
+| 6 | 0:29 | 4.5 s | Recorder (`downloads`) | `chrome://downloads` | The image and its `.json`, both "Downloaded by extension: CreditLine", named to match | "The image lands in Downloads, named to match..." |
+| 7 | 0:34 | 5.5 s | Recorder (`sidecar`) | the `.json`, opened in a tab | license, title, creator, sourceUrl, imageUrl, capturedAt, capturedWith | "...and its credit record beside it, ready for Draftsman." |
+| 8 | 0:39 | 6 s | card | End card | Wordmark, "Photographer, license and source, saved with every image.", "Add CreditLine to Chrome" | — |
 
-Total: 51 s; 45 s with shot 8 cut.
+Total: 45 s.
 
 Notes on the shots:
 
@@ -63,8 +54,8 @@ Notes on the shots:
 - **Recorder shots** log with the extension's toolbar button
   (`Extensions.triggerAction`), which runs the same capture as the menu. A dark
   dot with a white ring stands for the pointer.
-- **Shot 7** shows the `.meta.json` of the first photo that saved one, in the
-  order Unsplash, Pexels, Commons.
+- **Shot 7** shows the `.json` of the first photo that saved one, in the
+  order Unsplash, Pexels, Commons (matched by the page in its `sourceUrl`).
 - **The toast** stays 6 seconds; shots 2, 3 and 5 end before it goes.
 - In-points come from the recorder's `results.json` (the moment each toast,
   dialog and Save happened), so a re-recording needs no re-timing.
@@ -74,10 +65,12 @@ Notes on the shots:
 Both cards: ink (#1E2226) background, the dark wordmark from
 `brand/master/creditline-wordmark-dark.svg` (icon, CreditLine, AN OAT TOOL),
 lines in Inter Medium in limestone (#F4F1EA), the call to action in sage light
-(#A9CDB2), 0.4 s fades. Neither carries a price, a URL or the Sheet. The Web
+(#A9CDB2), 0.4 s fades. Neither carries a price or a URL. The Web
 Store's own marquee and promo tiles are in `brand/exports/`
 (`cws-marquee-1400x560.png`, `cws-promo-small-440x280.png`); the video doesn't
-use them.
+use them. They, the README banner and the social card still show the Sheet
+(a spreadsheet grid, and the line "to your own Google Sheet"), so they need
+redrawing before the 2.0 listing.
 
 ## Captions
 

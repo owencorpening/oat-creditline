@@ -3,49 +3,39 @@
 // on the live photo pages. See docs/listing-video/recording-steps.md and
 // docs/listing-video/script.md.
 //
-//   node tools/record-listing.mjs --setup
-//       Once, by Owen: opens the demo profile with the extension loaded and
-//       its options tab open, for him to paste his web app URL and token.
-//       Nothing here reads, types or films them. Close the window when done.
-//   node tools/record-listing.mjs [--only unsplash,commons] [--out DIR]
+//   node tools/record-listing.mjs [--only pexels,commons] [--out DIR]
 //       Records the shots (default ~/Videos/creditline-listing/clips/).
 //   node tools/record-listing.mjs --open URL
 //       For Owen's own Spectacle take of the right-click menu: the demo
-//       profile with the extension loaded, its options tab closed, a
-//       maximized window on URL. Records nothing; ends when the window closes.
-//   node tools/record-listing.mjs --test [--fake-web-app]
+//       profile with the extension loaded, a maximized window on URL.
+//       Records nothing; ends when the window closes.
+//   node tools/record-listing.mjs --test
 //       A test of this recorder, not footage: a separate profile
-//       (~/.config/creditline-demo-chrome-test) holding a made-up web app
-//       URL and token, so every toast shows an error and nothing downloads.
-//       --fake-web-app answers that made-up URL from a local stand-in that
-//       says "Success", so the download shots can be tested too. Default
-//       output ~/Videos/creditline-listing/test-run/.
+//       (~/.config/creditline-demo-chrome-test). Default output
+//       ~/Videos/creditline-listing/test-run/.
+//
+// CreditLine needs no settings (it saves to Downloads/CreditLine), so there
+// is no setup step.
 //
 // How it works
 // - Browser: Google Chrome (channel "chrome"), headed, 1280x800, with its own
 //   profile in ~/.config/creditline-demo-chrome, never ~/.config/google-chrome.
 //   Branded Chrome ignores --load-extension, so every run loads extension/
 //   unpacked through the DevTools protocol (Extensions.loadUnpacked, allowed by
-//   --enable-unsafe-extension-debugging). The extension's ID comes from the
-//   folder's path, so its saved settings are found again only when it's loaded
-//   from the same folder as at --setup: the path is kept in the profile's
-//   creditline-demo.json and checked.
-// - A load counts as a new install, so the extension opens its options tab.
-//   The recorder closes that tab at once and never films it. Only the shot
-//   tabs are filmed (Page.startScreencast on that tab alone).
+//   --enable-unsafe-extension-debugging).
+// - Only the shot tabs are filmed (Page.startScreencast on that tab alone).
 // - The capture is the extension's own: Extensions.triggerAction is a click on
 //   its toolbar button, which logs the page's main image through the same code
 //   as the right-click menu. Chrome's native menus can't be filmed from here, so
 //   the right-click itself is a shot Owen films (script.md, shot 2). A small dot
 //   shows the pointer.
-// - Downloads go to <out>/downloads/, never ~/Downloads (the image watcher
-//   would move them into the asset inbox).
+// - The profile's Downloads folder is <out>/downloads/, never ~/Downloads (the
+//   image watcher would move the captures into the asset inbox), so the
+//   extension saves to <out>/downloads/CreditLine/.
 // - Stop rules: a bot check (Cloudflare's "Just a moment", a CAPTCHA, "verify
 //   you are human"), a sign-in page or an HTTP error marks the shot "needs
 //   Owen" with a screenshot, and the site isn't tried again in that run.
-//   Nothing tries to get past one. If the extension opens its options tab
-//   instead of logging (no settings saved), the shot is marked "needs Owen:
-//   run --setup".
+//   Nothing tries to get past one.
 //
 // Writes <out>/<shot>.mp4 (1280x800, 25 fps), <out>/<shot>-frame.png from the
 // toast or the page, and <out>/results.json with each shot's status, the toast
@@ -55,7 +45,6 @@
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,9 +55,6 @@ const PROFILE = path.join(HOME, '.config', 'creditline-demo-chrome');
 const TEST_PROFILE = path.join(HOME, '.config', 'creditline-demo-chrome-test');
 const OUT_BASE = path.join(HOME, 'Videos', 'creditline-listing');
 const W = 1280, H = 800, FPS = 25;
-// Made up for --test: no such deployment. It has the shape the extension checks for.
-const TEST_WEB_APP_URL = 'https://script.google.com/macros/s/TEST-not-a-real-deployment/exec';
-const TEST_TOKEN = 'test-token-not-real';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => Date.now() / 1000;
 
@@ -79,23 +65,20 @@ export const SHOTS = [
   { id: 'pexels', site: 'pexels.com', url: 'https://www.pexels.com/photo/red-lighthouse-on-top-of-hills-beside-sea-693751/' },
   { id: 'commons', site: 'wikimedia.org', url: 'https://commons.wikimedia.org/wiki/File:Belle_Tout_lighthouse_March_2017.jpg', review: true },
   { id: 'downloads', kind: 'downloads' },
-  { id: 'meta', kind: 'meta', of: ['unsplash', 'pexels', 'commons'] },   // the first that saved one
+  { id: 'sidecar', kind: 'sidecar', of: ['unsplash', 'pexels', 'commons'] },   // the first that saved one
 ];
 
 function parseArgs() {
   const a = process.argv.slice(2);
-  const opt = { setup: false, test: false, fake: false, only: null, out: null, open: null };
+  const opt = { test: false, only: null, out: null, open: null };
   for (let i = 0; i < a.length; i++) {
-    if (a[i] === '--setup') opt.setup = true;
-    else if (a[i] === '--test') opt.test = true;
-    else if (a[i] === '--fake-web-app') opt.fake = true;
+    if (a[i] === '--test') opt.test = true;
     else if (a[i] === '--only') opt.only = a[++i].split(',');
     else if (a[i] === '--out') opt.out = path.resolve(a[++i]);
     else if (a[i] === '--open') opt.open = a[++i];
     else throw new Error(`unknown option ${a[i]}`);
   }
-  if (opt.fake && !opt.test) throw new Error('--fake-web-app is for --test runs only');
-  if ((opt.setup || opt.open) && opt.test) throw new Error('--setup and --open are for the real demo profile; --test makes its own');
+  if (opt.open && opt.test) throw new Error('--open is for the real demo profile; --test makes its own');
   if (opt.open && !/^https:\/\//.test(opt.open)) throw new Error('--open needs an https:// address');
   opt.profile = opt.test ? TEST_PROFILE : PROFILE;
   opt.out = opt.out || path.join(OUT_BASE, opt.test ? 'test-run' : 'clips');
@@ -108,30 +91,10 @@ function ffmpeg(argv) {
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...argv], { stdio: 'inherit' });
 }
 
-// The --fake-web-app stand-in: answers the made-up web app URL with "Success",
-// as Code.gs does. Only the test profile ever points at it.
-async function startFakeWebApp(dir) {
-  fs.mkdirSync(dir, { recursive: true });
-  const key = path.join(dir, 'key.pem'), cert = path.join(dir, 'cert.pem');
-  if (!fs.existsSync(cert)) {
-    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert,
-      '-days', '7', '-subj', '/CN=script.google.com'], { stdio: 'ignore' });
-  }
-  let hits = 0;
-  const srv = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
-    hits++;
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('Success');
-  });
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  return { port: srv.address().port, hits: () => hits, close: () => srv.close() };
-}
-
-async function launch(opt, fake, maximized = false) {
+async function launch(opt, maximized = false) {
   fs.mkdirSync(opt.profile, { recursive: true });
   const args = ['--enable-unsafe-extension-debugging', '--no-first-run', '--no-default-browser-check',
     maximized ? '--start-maximized' : `--window-size=${W},${H + 140}`];
-  if (fake) args.push(`--host-resolver-rules=MAP script.google.com 127.0.0.1:${fake.port}`, '--ignore-certificate-errors');
   const ctx = await chromium.launchPersistentContext(opt.profile, {
     channel: 'chrome', headless: false,
     viewport: maximized ? null : { width: W, height: H },
@@ -143,24 +106,12 @@ async function launch(opt, fake, maximized = false) {
 }
 
 const extensionDir = () => path.join(ROOT, 'extension');
-const isOptionsPage = (url, id) => url.startsWith(`chrome-extension://${id}/options.html`);
-
-// Loads extension/ unpacked and closes the options tab a fresh load opens,
-// unless keepOptions (--setup). Returns the extension's ID.
-async function loadExtension(ctx, browser, keepOptions) {
-  const keep = ctx.pages()[0] || await ctx.newPage();   // the start tab stays open all run
-  // The options tab is closed as soon as its address is known, never filmed.
-  const prefix = 'chrome-extension://';
-  const closeOptions = (p) => p.waitForLoadState('commit')
-    .then(() => { if (p.url().startsWith(prefix) && p.url().includes('/options.html')) return p.close(); })
-    .catch(() => {});
-  if (!keepOptions) ctx.on('page', closeOptions);
+// Loads extension/ unpacked. Returns the extension's ID and the start tab,
+// which stays open all run.
+async function loadExtension(ctx, browser) {
+  const keep = ctx.pages()[0] || await ctx.newPage();
   const { id } = await browser.send('Extensions.loadUnpacked', { path: extensionDir() });
   await sleep(1500);
-  if (!keepOptions) {
-    for (const p of ctx.pages()) if (p !== keep && isOptionsPage(p.url(), id)) await p.close().catch(() => {});
-    ctx.off('page', closeOptions);   // from here on, photoShot watches for it
-  }
   return { id, keep };
 }
 
@@ -301,7 +252,7 @@ async function tabTarget(browser, page) {
 // ---------- shots ----------
 
 async function photoShot(env, shot) {
-  const { ctx, browser, id, out, log } = env;
+  const { browser, ctx, id, out, log } = env;
   const res = { shot: shot.id, url: shot.url, status: 'ok', note: '', toast: null, marks: {} };
   const page = await ctx.newPage();
   await page.bringToFront();
@@ -319,9 +270,6 @@ async function photoShot(env, shot) {
   await sleep(1500);
   await addDot(page);
   const rec = await startRec(page, path.join(out, '.frames', shot.id));
-  const options = [];
-  const onPage = (p) => p.waitForLoadState('commit').then(() => { if (isOptionsPage(p.url(), id)) options.push(p); }).catch(() => {});
-  ctx.on('page', onPage);
   await sleep(2000);                                   // lead-in
   const c = await photoCentre(page);
   await moveDot(page, c.x, c.y);
@@ -357,20 +305,15 @@ async function photoShot(env, shot) {
   } else {
     await sleep(1500);
   }
-  ctx.off('page', onPage);
   res.marks.end = rec.mark();
   const mp4 = path.join(out, `${shot.id}.mp4`);
   await rec.stop(mp4);
-  for (const p of options) await p.close().catch(() => {});
   await page.close();
-  if (options.length) {
-    res.status = 'needs Owen';
-    res.note = 'the extension opened its options tab instead of logging: no settings in this profile; run --setup';
-  } else if (!toast) {
+  if (!toast) {
     res.status = 'error';
     res.note = res.note || 'no toast within 20 s';
   } else if (/^\u2717/.test(res.toast)) {
-    res.status = env.test ? 'ok (test: error toast expected)' : 'error toast';
+    res.status = 'error toast';
   }
   if (res.marks.toast != null) still(mp4, res.marks.toast + 1, path.join(out, `${shot.id}-frame.png`));
   log(`${shot.id}: ${res.status}${res.note ? ' (' + res.note + ')' : ''}`);
@@ -380,8 +323,8 @@ async function photoShot(env, shot) {
 // chrome://downloads, zoomed so the names read in a small player.
 async function downloadsShot(env, shot) {
   const { ctx, out, log } = env;
-  const res = { shot: shot.id, status: 'ok', note: '', files: fs.readdirSync(env.downloads), marks: {} };
-  if (!res.files.length) res.note = 'nothing downloaded in this run (the web app didn\u2019t accept a row)';
+  const res = { shot: shot.id, status: 'ok', note: '', files: savedFiles(env.downloads), marks: {} };
+  if (!res.files.length) res.note = 'nothing saved in this run';
   const page = await ctx.newPage();
   await page.bringToFront();
   await page.goto('chrome://downloads/');
@@ -398,16 +341,38 @@ async function downloadsShot(env, shot) {
   return res;
 }
 
-// The .meta.json saved beside the image, opened in a tab.
-async function metaShot(env, shot, names) {
+// Every file the extension saved in this run, as paths under the downloads folder.
+function savedFiles(dir) {
+  return fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort() : [];
+}
+
+// Two addresses of the same page: no query, fragment or trailing slash.
+const samePage = (a, b) => {
+  const n = (u) => String(u || '').split(/[?#]/)[0].replace(/\/+$/, '').replace(/^https?:\/\/www\./, 'https://');
+  return n(a) === n(b);
+};
+
+// The .json the extension saved beside a shot's image: the one whose
+// sourceUrl is that shot's page.
+function sidecarOf(dir, shot) {
+  for (const f of savedFiles(dir).filter((x) => x.endsWith('.json'))) {
+    try {
+      if (samePage(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).sourceUrl, shot.url)) return path.join(dir, f);
+    } catch { /* not a sidecar */ }
+  }
+  return null;
+}
+
+// The .json saved beside the image, opened in a tab.
+async function sidecarShot(env, shot) {
   const { ctx, out, log } = env;
   const res = { shot: shot.id, status: 'ok', note: '', marks: {} };
-  const of = shot.of.find((s) => names[s] && fs.existsSync(path.join(env.downloads, `${names[s]}.meta.json`)));
-  const file = of && path.join(env.downloads, `${names[of]}.meta.json`);
+  const of = shot.of.find((s) => sidecarOf(env.downloads, SHOTS.find((x) => x.id === s)));
+  const file = of && sidecarOf(env.downloads, SHOTS.find((x) => x.id === of));
   res.of = of || null;
   if (!file) {
-    res.status = env.test ? 'skipped (test: nothing downloaded)' : 'needs Owen';
-    res.note = `no .meta.json from ${shot.of.join(', ')} in ${env.downloads}`;
+    res.status = 'needs Owen';
+    res.note = `no .json from ${shot.of.join(', ')} in ${env.downloads}`;
     log(`${shot.id}: ${res.status} (${res.note})`);
     return res;
   }
@@ -426,7 +391,7 @@ async function metaShot(env, shot, names) {
   await rec.stop(mp4);
   await page.close();
   still(mp4, 2, path.join(out, `${shot.id}-frame.png`));
-  log(`${shot.id}: ${res.status} (${of}'s .meta.json)`);
+  log(`${shot.id}: ${res.status} (${of}'s .json)`);
   return res;
 }
 
@@ -442,39 +407,9 @@ function setDownloadFolder(profile, dir) {
   fs.writeFileSync(file, JSON.stringify(prefs));
 }
 
-function profileNote(profile) { return path.join(profile, 'creditline-demo.json'); }
-
-async function setup(opt) {
-  const { ctx, browser } = await launch(opt);
-  const { id } = await loadExtension(ctx, browser, true);
-  fs.writeFileSync(profileNote(opt.profile), JSON.stringify({ extensionPath: extensionDir(), extensionId: id, setupAt: new Date().toISOString() }, null, 1) + '\n');
-  console.log(`CreditLine ${id} loaded from ${extensionDir()} into ${opt.profile}.
-In the CreditLine options tab: paste your web app URL and secret token, click Save.
-Then close the Chrome window; this command ends when it closes.`);
-  await new Promise((r) => ctx.on('close', r));
-  console.log('Closed. The settings stay in that profile; the recorder never reads them.');
-}
-
-// The demo profile must have been set up (--setup) with the extension in this
-// same folder, or its saved settings aren't there. Returns an error or null.
-function profileProblem(opt) {
-  const note = profileNote(opt.profile);
-  if (!fs.existsSync(note)) {
-    return 'needs Owen: no demo profile set up yet. Run: node tools/record-listing.mjs --setup  (see docs/listing-video/recording-steps.md)';
-  }
-  const was = JSON.parse(fs.readFileSync(note, 'utf8')).extensionPath;
-  if (was !== extensionDir()) {
-    return `needs Owen: the profile was set up with the extension in ${was}, and this is ${extensionDir()}.
-The extension's ID, and so its saved settings, follow its folder. Run this from that checkout, or run --setup again from this one.`;
-  }
-  return null;
-}
-
 async function openForOwen(opt) {
-  const problem = profileProblem(opt);
-  if (problem) { console.error(problem); return 3; }
-  const { ctx, browser } = await launch(opt, null, true);
-  const { keep } = await loadExtension(ctx, browser, false);
+  const { ctx, browser } = await launch(opt, true);
+  const { keep } = await loadExtension(ctx, browser);
   await keep.goto(opt.open);
   console.log('Ready: right-click the photo for your take. Close the window when done.');
   await new Promise((r) => ctx.on('close', r));
@@ -482,49 +417,38 @@ async function openForOwen(opt) {
 }
 
 async function record(opt) {
-  if (!opt.test) {
-    const problem = profileProblem(opt);
-    if (problem) { console.error(problem); return 3; }
-  }
   fs.mkdirSync(opt.out, { recursive: true });
   const downloads = path.join(opt.out, 'downloads');
   fs.rmSync(downloads, { recursive: true, force: true });
   fs.mkdirSync(downloads, { recursive: true });
-  const fake = opt.fake ? await startFakeWebApp(path.join(opt.out, '.fake-web-app')) : null;
   setDownloadFolder(opt.profile, downloads);
-  const { ctx, browser } = await launch(opt, fake);
+  const { ctx, browser } = await launch(opt);
   // Playwright sends downloads to its own folder under made-up names; back to
   // Chrome's own handling, so the extension's names and the folder above hold.
   await browser.send('Browser.setDownloadBehavior', { behavior: 'default' });
-  const { id } = await loadExtension(ctx, browser, false);
+  const { id } = await loadExtension(ctx, browser);
   const sw = await serviceWorker(ctx, id);
-  if (opt.test) {
-    // The test profile only: made-up settings, so nothing reaches a real Sheet.
-    await sw.evaluate(({ u, t }) => chrome.storage.local.set({ webAppUrl: u, token: t }), { u: TEST_WEB_APP_URL, t: TEST_TOKEN });
-  }
+  await sw.evaluate(() => chrome.storage.local.clear());   // the default folder, CreditLine
   await sw.evaluate(() => new Promise((r) => chrome.downloads.erase({}, r)));   // an empty chrome://downloads
   const log = (s) => console.log(s);
   const env = { ctx, browser, id, out: opt.out, downloads, log, test: opt.test };
   const shots = SHOTS.filter((s) => !opt.only || opt.only.includes(s.id));
   const results = [];
-  const names = {};
   for (const shot of shots) {
     log(`${shot.id}: recording`);
     let r;
     try {
       if (shot.kind === 'downloads') r = await downloadsShot(env, shot);
-      else if (shot.kind === 'meta') r = await metaShot(env, shot, names);
+      else if (shot.kind === 'sidecar') r = await sidecarShot(env, shot);
       else r = await photoShot(env, shot);
     } catch (e) {
       r = { shot: shot.id, status: 'error', note: e.message.split('\n')[0] };
       log(`${shot.id}: error (${r.note})`);
     }
-    if (r.toast) { const m = /^Name: (.+)$/m.exec(r.toast); if (m) names[shot.id] = m[1].trim(); }
     results.push(r);
     if (shot.url) await sleep(3000);                    // gentle on the sites
   }
   await ctx.close();
-  if (fake) { log(`fake web app answered ${fake.hits()} request(s)`); fake.close(); }
   fs.rmSync(path.join(opt.out, '.frames'), { recursive: true, force: true });
   const prev = fs.existsSync(path.join(opt.out, 'results.json')) ? JSON.parse(fs.readFileSync(path.join(opt.out, 'results.json'), 'utf8')) : [];
   const merged = [...prev.filter((p) => !results.some((r) => r.shot === p.shot)), ...results];
@@ -537,7 +461,6 @@ async function record(opt) {
 
 async function main() {
   const opt = parseArgs();
-  if (opt.setup) { await setup(opt); return 0; }
   return opt.open ? openForOwen(opt) : record(opt);
 }
 

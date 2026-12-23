@@ -2,14 +2,13 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const IAL = require('../extension/capture');
-const lib = require('../lib');
 
 const ext = f => path.join(__dirname, '..', 'extension', f);
 
 describe('extension capture helpers', () => {
-  test('names match the bookmarklet helpers', () => {
-    ['Blue Ocean Wave | Unsplash', 'Free Stock Photo of Water · Pexels'].forEach(t =>
-      expect(IAL.toCamelCase(t)).toBe(lib.toCamelCase(t)));
+  test('camelCase names', () => {
+    expect(IAL.toCamelCase('Blue Ocean Wave | Unsplash')).toBe('blueOceanWaveUnsplash');
+    expect(IAL.toCamelCase('Free Stock Photo of Water · Pexels')).toBe('freeStockPhotoOfWaterPexels');
   });
 
   test('each stock site gets its own license, matched by hostname', () => {
@@ -22,12 +21,11 @@ describe('extension capture helpers', () => {
 
   test('a right-clicked image wins over the page guess', () => {
     const cap = IAL.buildCapture(
-      { title: 'Blue Ocean Wave | Unsplash', url: 'https://unsplash.com/photos/abc', photographer: '', imageSrc: 'https://images.unsplash.com/og?fm=jpg' },
-      'https://images.unsplash.com/clicked.png', ' Part IX ');
+      { title: ' Blue Ocean  Wave | Unsplash ', url: 'https://unsplash.com/photos/abc', photographer: '', imageSrc: 'https://images.unsplash.com/og?fm=jpg' },
+      'https://images.unsplash.com/clicked.png');
     expect(cap).toEqual({
-      name: 'blueOceanWaveUnsplash', url: 'https://unsplash.com/photos/abc', photographer: 'UNKNOWN',
-      license: 'Unsplash License', licenseUrl: '', licenseFrom: 'site', postTitle: 'Part IX', imageSrc: 'https://images.unsplash.com/clicked.png',
-      filename: 'blueOceanWaveUnsplash.png',
+      name: 'blueOceanWaveUnsplash', title: 'Blue Ocean Wave | Unsplash', url: 'https://unsplash.com/photos/abc', photographer: 'UNKNOWN',
+      creatorUrl: '', license: 'Unsplash License', licenseUrl: '', licenseFrom: 'site', imageSrc: 'https://images.unsplash.com/clicked.png',
     });
   });
 
@@ -37,64 +35,110 @@ describe('extension capture helpers', () => {
     expect(IAL.getExt('https://x.com/a.webp?w=2')).toBe('.webp');
     expect(IAL.getExt('')).toBe('.jpg');
   });
+});
 
-  test('only Apps Script /exec URLs are accepted', () => {
-    expect(IAL.isWebAppUrl('https://script.google.com/macros/s/AKfy_cb-1/exec')).toBe(true);
-    expect(IAL.isWebAppUrl('https://script.google.com/macros/s/AKfy/dev')).toBe(false);
-    expect(IAL.isWebAppUrl('https://evil.example/macros/s/x/exec')).toBe(false);
+describe('the license, as Draftsman reads it', () => {
+  const lic = (license, licenseUrl = '') => IAL.licenseFields({ license, licenseUrl });
+
+  test('stock sites get their short ids', () => {
+    expect(lic('Unsplash License')).toEqual({ license: 'unsplash' });
+    expect(lic('Pexels License')).toEqual({ license: 'pexels' });
+    expect(lic('Pixabay Content License')).toEqual({ license: 'pixabay' });
   });
 
-  test('request carries every Code.gs parameter', () => {
-    const cap = IAL.buildCapture({ title: 'T', url: 'https://pexels.com/photo/x-1', photographer: 'Jo', imageSrc: '' }, '', '');
-    const u = new URL(IAL.buildRequestUrl('https://script.google.com/macros/s/ID/exec', 'tok', cap));
-    ['name', 'url', 'photographer', 'license', 'postTitle', 'imageSrc', 'token'].forEach(k => expect(u.searchParams.has(k)).toBe(true));
-    expect(u.searchParams.get('token')).toBe('tok');
+  test('a Creative Commons license read from the page keeps its version and link', () => {
+    const url = 'https://creativecommons.org/licenses/by-sa/4.0';
+    expect(lic('CC BY-SA 4.0', url)).toEqual({ license: 'cc-by-sa', licenseVersion: '4.0', licenseUrl: url });
+    expect(lic('CC BY 2.0')).toEqual({ license: 'cc-by', licenseVersion: '2.0' });
+    expect(lic('CC BY-NC-ND 3.0')).toEqual({ license: 'cc-by-nc-nd', licenseVersion: '3.0' });
+    expect(lic('CC0 1.0')).toEqual({ license: 'cc0', licenseVersion: '1.0' });
+    expect(lic('Public Domain Mark 1.0')).toEqual({ license: 'pdm', licenseVersion: '1.0' });
   });
 
-  test('reads the web app reply honestly', () => {
-    expect(IAL.parseResult(200, 'Success').ok).toBe(true);
-    expect(IAL.parseResult(200, 'Unauthorized')).toEqual({ ok: false, message: expect.stringContaining('token') });
-    expect(IAL.parseResult(200, '<html>login</html>').ok).toBe(false);
-    expect(IAL.parseResult(500, '').ok).toBe(false);
+  test('nobody could tell: unknown', () => {
+    expect(lic('MANUAL CHECK REQUIRED')).toEqual({ license: 'unknown' });
+    expect(lic('')).toEqual({ license: 'unknown' });
+    expect(IAL.isUnknown({ license: 'MANUAL CHECK REQUIRED' })).toBe(true);
+    expect(IAL.isUnknown({ license: 'Pexels License' })).toBe(false);
   });
 
-  test('.meta.json keeps a known license as the Sheet has it', () => {
-    const cap = IAL.buildCapture({ title: 'Blue Wave', url: 'https://unsplash.com/photos/a', photographer: 'Ann', imageSrc: 'https://images.unsplash.com/a?fm=jpg' }, '', '');
-    expect(JSON.parse(IAL.metaJson(cap))).toEqual({
-      name: 'blueWave', url: 'https://unsplash.com/photos/a', photographer: 'Ann', license: 'Unsplash License', imageSrc: 'https://images.unsplash.com/a?fm=jpg'
+  test('anything else the author typed is kept as typed', () => {
+    expect(lic('Own work')).toEqual({ license: 'Own work' });
+  });
+});
+
+describe('the sidecar', () => {
+  const NOW = new Date('2027-01-20T15:04:05Z');
+
+  test('a stock photo: exactly the fields Draftsman reads, plus three it ignores', () => {
+    const cap = IAL.buildCapture({
+      title: 'Harbor light at dusk', url: 'https://unsplash.com/photos/harbor-light-abc123', photographer: 'Ann Lee',
+      creatorUrl: 'https://unsplash.com/@annlee', imageUrl: '', imageSrc: 'https://images.unsplash.com/photo-123',
+    }, '');
+    expect(IAL.sidecar(cap, '2.0.0', NOW)).toEqual({
+      license: 'unsplash',
+      title: 'Harbor light at dusk',
+      creator: 'Ann Lee',
+      creatorUrl: 'https://unsplash.com/@annlee',
+      sourceUrl: 'https://unsplash.com/photos/harbor-light-abc123',
+      imageUrl: 'https://images.unsplash.com/photo-123',
+      capturedAt: '2027-01-20T15:04:05.000Z',
+      capturedWith: 'CreditLine 2.0.0',
     });
   });
 
-  test('.meta.json says "unknown", with why, where the Sheet says MANUAL CHECK REQUIRED, and keeps both addresses', () => {
-    const cap = IAL.buildCapture({ title: 'Harbor Story', url: 'https://www.news.example/harbor', photographer: '', imageSrc: 'https://cdn.news.example/h.jpg' }, '', '');
-    expect(cap.license).toBe('MANUAL CHECK REQUIRED');
-    const meta = JSON.parse(IAL.metaJson(cap));
-    expect(meta.license).toBe('unknown');
-    expect(meta.licenseReason).toMatch(/^CreditLine reads a license only from Unsplash, Pexels and Pixabay; news\.example isn’t one of them/);
-    expect(meta.url).toBe('https://www.news.example/harbor');
-    expect(meta.imageSrc).toBe('https://cdn.news.example/h.jpg');
-    expect(meta.photographer).toBe('UNKNOWN');
-    expect(Object.keys(meta)).toEqual(['name', 'url', 'photographer', 'license', 'licenseReason', 'imageSrc']);
+  test('no photographer and no license: no creator, license unknown', () => {
+    const cap = IAL.buildCapture({ title: 'Harbor', url: 'https://news.example/h', photographer: '', imageSrc: 'https://cdn.news.example/h.jpg',
+      credit: { licenseUrl: '', licenseText: '', creator: '', how: '' } }, '');
+    const s = IAL.sidecar(cap, '2.0.0', NOW);
+    expect(s.license).toBe('unknown');
+    expect(s).not.toHaveProperty('creator');
+    expect(s).not.toHaveProperty('creatorUrl');
+    expect(Object.keys(s)).toEqual(['license', 'title', 'sourceUrl', 'imageUrl', 'capturedAt', 'capturedWith']);
   });
 
-  test('the bookmarklet writes the same "unknown" and reason as the extension', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'bookmarklet.js'), 'utf8');
-    expect(src).toContain("license: known ? imageLicense : 'unknown'");
-    // Same wording before and after the host, which each fills in its own way.
-    expect(IAL.unknownLicenseReason('https://news.example/x')).toMatch(/^CreditLine reads a license only from Unsplash, Pexels and Pixabay; news\.example isn’t one of them, and its license wasn’t read from the page\. Check the page\.$/);
-    expect(src).toContain("'CreditLine reads a license only from Unsplash, Pexels and Pixabay; ' + host +");
-    expect(src).toContain("' isn\\u2019t one of them, and its license wasn\\u2019t read from the page. Check the page.'");
+  test('a license read from the page: id, version and link', () => {
+    const cap = IAL.buildCapture({ title: 'Belle Tout', url: 'https://commons.wikimedia.org/wiki/File:B.jpg', photographer: '', imageSrc: 'https://upload.wikimedia.org/b.jpg',
+      credit: { licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', licenseText: 'CC BY-SA 4.0', creator: 'Arild Vågen', how: 'the Wikimedia Commons license box' } }, '');
+    expect(IAL.sidecar(cap, '2.0.0', NOW)).toMatchObject({
+      license: 'cc-by-sa', licenseVersion: '4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', creator: 'Arild Vågen',
+    });
+  });
+});
+
+describe('where captures are saved', () => {
+  test('the folder inside Downloads', () => {
+    expect(IAL.cleanFolder('')).toBe('CreditLine');
+    expect(IAL.cleanFolder(undefined)).toBe('CreditLine');
+    expect(IAL.cleanFolder(' My images / credit ')).toBe('My images/credit');
+    expect(IAL.cleanFolder('a\\b')).toBe('a/b');
+    ['..', '../x', 'a/../b', '.hidden', 'x:y', 'a/b.', 'é'].forEach(f => expect(IAL.cleanFolder(f)).toBeNull());
   });
 
-  test('the options page shows the .meta.json as on until it is turned off, as the service worker does', () => {
-    const bg = fs.readFileSync(ext('background.js'), 'utf8');
+  test('the short hash is the start of the SHA-256 of the image address', async () => {
+    const hash = await IAL.shortHash('https://images.unsplash.com/photo-123');
+    expect(hash).toBe(require('crypto').createHash('sha256').update('https://images.unsplash.com/photo-123').digest('hex').slice(0, 6));
+  });
+
+  test('the image and its sidecar share a name', () => {
+    const f = IAL.filesFor({ name: 'harborLight', imageSrc: 'https://images.unsplash.com/p?fm=webp' }, 'CreditLine', 'a1b2c3');
+    expect(f).toEqual({ stem: 'harborLight-a1b2c3', image: 'CreditLine/harborLight-a1b2c3.webp', sidecar: 'CreditLine/harborLight-a1b2c3.json' });
+  });
+});
+
+describe('no Sheet', () => {
+  test('nothing in the extension talks to a web app or a local server', () => {
+    ['background.js', 'capture.js', 'options.js', 'options.html'].forEach(f => {
+      const src = fs.readFileSync(ext(f), 'utf8');
+      expect(src).not.toMatch(/script\.google|webAppUrl|token|localhost|Sheet/i);
+    });
+  });
+
+  test('the options page and the service worker agree on the default folder', () => {
     const opts = fs.readFileSync(ext('options.js'), 'utf8');
-    expect(bg).toMatch(/saveMeta: true,/);
-    expect(opts).toMatch(/saveMeta: true,/);
-  });
-
-  test('a page whose address can’t be read gets its own reason', () => {
-    expect(IAL.unknownLicenseReason('')).toMatch(/page address couldn’t be read/);
+    const bg = fs.readFileSync(ext('background.js'), 'utf8');
+    expect(opts).toMatch(/folder: IAL\.DEFAULT_FOLDER/);
+    expect(bg).toMatch(/folder: IAL\.DEFAULT_FOLDER/);
   });
 });
 
@@ -109,7 +153,8 @@ describe('extension package', () => {
 
   test('asks only for the permissions the README explains', () => {
     expect(manifest.permissions.sort()).toEqual(['activeTab', 'contextMenus', 'downloads', 'scripting', 'storage']);
-    expect(manifest.host_permissions.sort()).toEqual(['https://script.google.com/*', 'https://script.googleusercontent.com/*']);
+    expect(manifest).not.toHaveProperty('host_permissions');
+    expect(manifest).not.toHaveProperty('optional_host_permissions');
   });
 
   test('the service worker loads and registers its listeners', () => {
@@ -117,7 +162,7 @@ describe('extension package', () => {
     const on = name => ({ addListener: fn => { listeners[name] = fn; } });
     const sandbox = {
       chrome: {
-        runtime: { onInstalled: on('installed'), openOptionsPage: () => {} },
+        runtime: { onInstalled: on('installed') },
         contextMenus: { onClicked: on('menu'), create: () => {} },
         action: { onClicked: on('action') },
       },

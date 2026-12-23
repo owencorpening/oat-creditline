@@ -26,7 +26,7 @@ function fakeDoc({ meta = {}, links = [], byText = null } = {}) {
   };
 }
 
-describe.each(['bookmarklet.js', 'extension/background.js'])('findPhotographer in %s', file => {
+describe.each(['extension/background.js'])('findPhotographer in %s', file => {
   const find = load(file);
 
   test('reads the Unsplash og:title', () => {

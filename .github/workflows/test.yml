@@ -19,5 +19,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: file-images tests
-        run: python3 -m unittest discover -s tests -p 'test_*.py'
