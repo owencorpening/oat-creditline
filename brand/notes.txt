@@ -1,7 +1,7 @@
 CreditLine — Brand Asset Notes
 ================================
 
-Log any image's credit line to your own Google Sheet in one click.
+Save any image with its source, photographer and license.
 Endorsed OAT tool: wordmark and cards carry "AN OAT TOOL".
 
 FOLDERS

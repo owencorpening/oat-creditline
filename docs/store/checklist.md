@@ -1,0 +1,145 @@
+# CreditLine 2.0.0: store upload checklist
+
+Owen's steps, in order. The text to paste is in [listing.md](listing.md).
+
+## Not ready yet
+
+| Item | Blocks the upload? | What it needs |
+| --- | --- | --- |
+| Two tests in Chrome | **Yes** | Step 2 |
+| Screenshots of 2.0 | **Yes**: the store requires at least one | Step 3 |
+| Limited Use sentence in PRIVACY.md | **Yes**: Chrome's policy asks for it | Step 4, your approval |
+| Marquee and small promo tile | No, both are optional | [Issue #42](https://github.com/owencorpening/oat-creditline/issues/42) |
+| Listing video | No, it's optional | Not filmed or rendered. [recording-steps.md](../listing-video/recording-steps.md) |
+
+## 1. The zip
+
+- [ ] Use `~/dev/oat-creditline/dist/creditline-2.0.0.zip`: 19,046 bytes, SHA-256
+      `a71fbb863d224b0b183178d2c3f5748275885bbae0f6e50884e3977aadbf6b07`.
+      Check with `sha256sum ~/dev/oat-creditline/dist/creditline-2.0.0.zip`.
+
+A rebuild (`npm run package:extension`) gives a different SHA-256 if the files'
+dates differ, even with the same contents. If anything in `extension/` changes,
+rebuild and test again.
+
+## 2. Test that zip in Chrome
+
+PR #41 left both of these unchecked. Unzip into a new folder, then
+`chrome://extensions` → **Developer mode** → **Load unpacked**. Turn off any
+other copy of CreditLine first.
+
+**A real capture**
+
+- [ ] On an Unsplash or Pexels photo page, right-click the photo → **Log this
+      image**. The toast names the photographer and license, and
+      `~/Downloads/CreditLine/` has the image and a `.json` with the same name.
+      Open both: the image displays, and the record's details match the page.
+- [ ] Save the same photo again. The two files are replaced, with no "(1)" copies.
+- [ ] On a Wikimedia Commons file page, right-click the image → **Log this
+      image**. The "Check the credit before saving" form shows the creator and
+      license. **Cancel** saves nothing; doing it again with **Save** saves both.
+- [ ] On a page that states no license, save without typing one. The record says
+      `"license": "unknown"`.
+
+**With "Ask where to save each file" on**
+
+- [ ] Turn it on in `chrome://settings/downloads`, then save a photo. Write down
+      whether Chrome asks, and whether it asks once or twice (image and `.json`).
+      The code passes `saveAs: false`, but nobody has checked whether that
+      overrides the setting.
+- [ ] If it asks, accept both. The files should land in `Downloads/CreditLine/`
+      with matching names.
+- [ ] If it asks, save another photo and cancel. Check that the toast doesn't say
+      "Saved" and that no lone `.json` is left. This is the likeliest failure:
+      [Chrome reports a download as soon as it starts](https://developer.chrome.com/docs/extensions/reference/api/downloads),
+      and CreditLine shows "Saved" at that point.
+- [ ] Put the setting back.
+
+Don't upload if a capture fails or the toast says "Saved" when nothing was. If
+Chrome only asks twice, you could ship and add a line about it to the description.
+
+## 3. Screenshots
+
+- [ ] Make one to five, 1280x800, square corners, no border
+      ([image rules](https://developer.chrome.com/docs/webstore/images)). None of
+      2.0 exist. The clips in `~/Videos/creditline-listing/test-run*/` are from
+      before 2.0, so don't use them.
+
+The quickest way is the video recorder: `node tools/record-listing.mjs` in the
+main checkout. Its clips are already 1280x800:
+
+1. The toast on a photo page: `~/Videos/creditline-listing/clips/pexels-frame.png`
+2. The credit form: a frame of `commons.mp4` just after the `review` time in
+   `results.json`, with `ffmpeg -ss <seconds> -i commons.mp4 -frames:v 1 form.png`
+3. The saved record: `sidecar-frame.png`
+
+## 4. Privacy policy
+
+- [ ] Decide on this sentence for PRIVACY.md, and have it on master before you
+      submit. Chrome's [Limited Use policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use)
+      requires a public statement of compliance, and PRIVACY.md has none. It's a
+      commitment in your name, so it wasn't added for you:
+
+  > CreditLine's use of user data complies with the Chrome Web Store User Data
+  > Policy, including the Limited Use requirements.
+
+## 5. Tag the release
+
+- [ ] Once the tests pass, tag `v2.0.0` on master and push the tag. The release
+      workflow attaches its own build of the zip to a GitHub release. Its SHA-256
+      will differ from the one above.
+
+## 6. Upload and fill in the dashboard
+
+Open the **existing** item in the
+[Developer Dashboard](https://chrome.google.com/webstore/devconsole). Don't add a
+new item: its users wouldn't get the update.
+
+- [ ] **Package** → **Upload New Package** → the zip from step 1. It should show
+      2.0.0 and the name CreditLine.
+- [ ] **Store listing**: replace the full description, category and links from
+      listing.md. The name and short description come from the zip.
+- [ ] **Privacy practices**: replace the single purpose, each permission's
+      justification, the remote code answer, the data types and the privacy policy
+      URL. Tick the certifications after reading them. Clear any leftover text
+      about 1.0.1's site access.
+- [ ] **Distribution**: leave visibility and regions as they are.
+- [ ] **Test instructions**, if you want to help the reviewer:
+
+  ```text
+  No account or setup is needed. Open any photo page on pexels.com, right-click the photo and choose "Log this image". The image and a .json record are saved to Downloads/CreditLine. On a file page on commons.wikimedia.org, the same steps show a form for checking the credit before saving.
+  ```
+
+## 7. Images
+
+- [ ] **Store icon**: `brand/exports/chrome-extension-icon128.png`, the same file
+      as the icon in the zip.
+- [ ] **Screenshots**: remove every one from 1.0.1, then add those from step 3.
+- [ ] **Do not upload the old tiles**, `brand/exports/cws-marquee-1400x560.png`
+      and `brand/exports/cws-promo-small-440x280.png`. Wait for the redrawn ones
+      from issue #42. If tiles are already on the live item, remove any that show a
+      spreadsheet or mention Google Sheets.
+- [ ] **Video**: leave the field empty, and remove any video of 1.0.1. Once the
+      new one is filmed, rendered and on YouTube, add its link.
+
+## 8. Submit
+
+- [ ] Preview the listing. Nothing on it should mention a Google Sheet, a web app,
+      a token or a bookmarklet.
+- [ ] **Submit for Review**. To choose the moment it goes live, uncheck automatic
+      publishing in the dialog; you then have
+      [30 days after approval](https://developer.chrome.com/docs/webstore/update)
+      to publish.
+- [ ] Expect a few days, sometimes a few weeks
+      ([review times](https://developer.chrome.com/docs/webstore/review-process)).
+      The docs name `downloads` as a permission that can take longer.
+
+Once it's published, 1.0.1 users are updated to 2.0.0, and new captures stop going
+to their Sheet. Their existing rows stay. 2.0.0 asks for no permission that 1.0.1
+didn't have.
+
+## 9. After it's live
+
+- [ ] Install it from the store and repeat the first capture test.
+- [ ] Update the README's "Chrome Web Store listing coming" and install steps, and
+      the status in CLAUDE.md.

@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/banner/creditline-readme-1280x320-dark.png">
-  <img src="brand/banner/creditline-readme-1280x320.png" alt="CreditLine: Log any image's credit line to your own Google Sheet in one click." width="100%">
+  <img src="brand/banner/creditline-readme-1280x320.png" alt="CreditLine: Save any image with its source, photographer and license." width="100%">
 </picture>
 
 # CreditLine
