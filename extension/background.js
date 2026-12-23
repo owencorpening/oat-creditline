@@ -1,18 +1,13 @@
 /* global IAL, importScripts */
 importScripts('capture.js');
 
-var DEFAULTS = {
-  webAppUrl: '',
-  token: '',
-  downloadImage: true,
-  saveMeta: true,
-  useTitleServer: false
-};
+// The folder inside Downloads that captures are saved to. Nothing else to set
+// up: a fresh install works as it is.
+var DEFAULTS = { folder: IAL.DEFAULT_FOLDER };
 
-chrome.runtime.onInstalled.addListener(function (details) {
+chrome.runtime.onInstalled.addListener(function () {
   chrome.contextMenus.create({ id: 'log-image', title: 'Log this image', contexts: ['image'] });
   chrome.contextMenus.create({ id: 'log-page', title: "Log this page's image", contexts: ['page'] });
-  if (details.reason === 'install') chrome.runtime.openOptionsPage();
 });
 
 chrome.contextMenus.onClicked.addListener(function (info, tab) {
@@ -74,6 +69,25 @@ function scrapePage(clickedSrc) {
     var byText = by ? (by.innerText || by.textContent || '') : '';
     return /\bby\s/i.test(byText) ? byText.replace(/.*\bby\s/i, '').trim() : '';
   }
+  // The photographer's profile page on Unsplash or Pexels (a /@handle link),
+  // for Draftsman's credit line. Empty anywhere else.
+  function profileUrl(el) {
+    if (!/(^|\.)(unsplash|pexels)\.com$/.test(location.hostname)) return '';
+    var a = el && el.closest ? el.closest('a[href*="/@"]') : null;
+    if (!a) return '';
+    var u = new URL(a.getAttribute('href'), location.href);
+    return /(^|\.)(unsplash|pexels)\.com$/.test(u.hostname) ? u.origin + u.pathname : '';
+  }
+  // On a photo page: the profile link whose text is the photographer's name.
+  function profileLinkFor(name) {
+    if (!name) return '';
+    var links = document.querySelectorAll('a[href*="/@"]');
+    for (var i = 0; i < links.length; i++) {
+      var t = (links[i].innerText || links[i].textContent || '').trim().split('\n')[0].trim();
+      if (t === name) return profileUrl(links[i]);
+    }
+    return '';
+  }
   // A right-clicked image that links to its own photo page (a search or
   // collection grid) describes that photo, not the page around it: its alt
   // text is the name, the link is the source, and the credit is the author
@@ -93,20 +107,22 @@ function scrapePage(clickedSrc) {
       });
       return Object.keys(seen).length;
     };
-    var credit = '';
+    var credit = '', creditUrl = '';
     for (var el = link.parentElement; el && el !== document.body && photoLinks(el) <= 1; el = el.parentElement) {
       var authors = el.querySelectorAll('a[href*="/@"], a[rel="author"], [data-testid*="photographer"]');
       for (var i = 0; i < authors.length && !credit; i++) {
         credit = (authors[i].innerText || authors[i].textContent || '').trim().split('\n')[0].trim();
+        if (credit) creditUrl = profileUrl(authors[i]);
       }
       if (credit) break;
     }
-    return { title: (img.alt || '').trim() || document.title, url: link.href, photographer: credit, imageSrc: src };
+    return { title: (img.alt || '').trim() || document.title, url: link.href, photographer: credit,
+      creatorUrl: creditUrl, imageSrc: src };
   }
   // Some grids (Unsplash's search results) show the credit only in an
   // overlay, so the card can hold no name. The photo's own page says who took
   // it and is on the same site, so read the credit there. Any failure leaves
-  // the credit empty; the web app can still look it up from the photo link.
+  // the credit empty, and it is saved without a photographer.
   function creditFromPhotoPage(href) {
     if (new URL(href, location.href).origin !== location.origin || typeof fetch !== 'function') {
       return Promise.resolve('');
@@ -254,8 +270,10 @@ function scrapePage(clickedSrc) {
   if (card && !card.photographer) {
     return creditFromPhotoPage(card.url).then(function (name) { card.photographer = name; return card; });
   }
-  return Promise.resolve(card || {
-    title: document.title, url: location.href, photographer: findPhotographer(document), imageSrc: bestImage(),
+  if (card) return Promise.resolve(card);
+  var who = findPhotographer(document);
+  return Promise.resolve({
+    title: document.title, url: location.href, photographer: who, creatorUrl: profileLinkFor(who), imageSrc: bestImage(),
     credit: readPageCredit(document)
   });
 }
@@ -279,8 +297,7 @@ function showToast(lines, ok) {
 // Runs inside the page: shows what was found and lets the author correct it
 // before anything is saved. Resolves to the edited fields, or null if they
 // cancel. Self-contained, like scrapePage; a shadow root keeps the page's own
-// styles out. bookmarklet.js carries a copy (tests keep the two the same), so
-// no "%" here: a javascript: bookmark would read it as an escape.
+// styles out.
 function reviewCredit(found) {
   return new Promise(function (resolve) {
     var old = document.getElementById('ial-review');
@@ -380,23 +397,22 @@ function notify(tabId, lines, ok) {
     .catch(function () { /* chrome:// or store pages: the badge and its tooltip still say it */ });
 }
 
-function getTitle(settings) {
-  if (!settings.useTitleServer) return Promise.resolve('');
-  return fetch('http://localhost:9876/').then(function (r) { return r.text(); }).catch(function () { return ''; });
+// The toast's lines for a saved capture.
+function savedLines(folder, files, cap) {
+  var lines = ['\u2713 Saved to Downloads/' + folder, 'File: ' + files.image.slice(folder.length + 1),
+    'Photographer: ' + (cap.photographer === 'UNKNOWN' ? 'not found on the page' : cap.photographer)];
+  if (IAL.isUnknown(cap)) lines.push('License unknown: Draftsman will ask you before using it');
+  else lines.push('License: ' + cap.license);
+  return lines;
 }
 
 function capture(tab, clickedSrc) {
   chrome.storage.local.get(DEFAULTS).then(function (settings) {
-    if (!IAL.isWebAppUrl(settings.webAppUrl) || !settings.token) {
-      chrome.runtime.openOptionsPage();
-      return;
-    }
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrapePage, args: [clickedSrc || ''] })
+    var folder = IAL.cleanFolder(settings.folder) || IAL.DEFAULT_FOLDER;
+    return chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrapePage, args: [clickedSrc || ''] })
       .then(function (results) {
         var page = (results && results[0] && results[0].result) || { title: tab.title, url: tab.url };
-        return getTitle(settings).then(function (postTitle) {
-          return IAL.buildCapture(page, clickedSrc, postTitle);
-        });
+        return IAL.buildCapture(page, clickedSrc);
       })
       .then(function (cap) { return review(tab.id, cap); })
       .then(function (cap) {
@@ -406,40 +422,34 @@ function capture(tab, clickedSrc) {
           chrome.action.setTitle({ title: 'CreditLine: cancelled, nothing saved', tabId: tab.id });
           return;
         }
-        var logged = fetch(IAL.buildRequestUrl(settings.webAppUrl, settings.token, cap))
-          .then(function (r) { return r.text().then(function (t) { return IAL.parseResult(r.status, t); }); })
-          .catch(function (err) { return { ok: false, message: 'Could not reach your web app (' + err.message + ').' }; });
-        // Files only follow a logged row: a download with no Sheet row is an
-        // image whose credit nobody recorded.
-        return logged.then(function (result) { return (result.ok ? saveFiles(settings, cap) : Promise.resolve(['Nothing downloaded'])).then(function (saved) {
-          var lines = [(result.ok ? '✓ ' : '✗ ') + result.message, 'Name: ' + cap.name,
-            'Photographer: ' + cap.photographer, 'License: ' + cap.license].concat(saved);
-          notify(tab.id, lines, result.ok);
-        }); });
-      })
-      .catch(function (err) {
-        notify(tab.id, ['✗ This page can’t be read (' + err.message + ').'], false);
+        if (!cap.imageSrc) {
+          notify(tab.id, ['\u2717 No image found on this page, so nothing was saved.'], false);
+          return;
+        }
+        return IAL.shortHash(cap.imageSrc).then(function (hash) {
+          var files = IAL.filesFor(cap, folder, hash);
+          return saveFiles(cap, files).then(function (err) {
+            if (err) notify(tab.id, ['\u2717 ' + err], false);
+            else notify(tab.id, savedLines(folder, files, cap), true);
+          });
+        });
       });
+  }).catch(function (err) {
+    notify(tab.id, ['\u2717 This page can\u2019t be read (' + err.message + ').'], false);
   });
 }
 
-function saveFiles(settings, cap) {
-  var notes = [];
-  var jobs = [];
-  if (settings.saveMeta) {
-    var data = 'data:application/json;base64,' + btoa(unescape(encodeURIComponent(IAL.metaJson(cap))));
-    jobs.push(chrome.downloads.download({ url: data, filename: cap.name + '.meta.json', conflictAction: 'uniquify' })
-      .then(function () { notes.push('Saved ' + cap.name + '.meta.json'); })
-      .catch(function () { notes.push('Couldn’t save the .meta.json'); }));
-  }
-  if (settings.downloadImage) {
-    if (!cap.imageSrc) {
-      notes.push('No image found to download');
-    } else {
-      jobs.push(chrome.downloads.download({ url: cap.imageSrc, filename: cap.filename, conflictAction: 'uniquify' })
-        .then(function () { notes.push('Downloading ' + cap.filename); })
-        .catch(function (e) { notes.push('Image download failed: ' + e.message); }));
-    }
-  }
-  return Promise.all(jobs).then(function () { return notes; });
+// The image first, then its sidecar: a sidecar is saved only for an image
+// Chrome took. Same image again: both are replaced, not copied as "(1)".
+// Resolves to an error message, or '' when both were saved.
+function saveFiles(cap, files) {
+  var version = chrome.runtime.getManifest().version;
+  var json = JSON.stringify(IAL.sidecar(cap, version, new Date()), null, 2) + '\n';
+  var data = 'data:application/json;base64,' + btoa(unescape(encodeURIComponent(json)));
+  var opts = { conflictAction: 'overwrite', saveAs: false };
+  return chrome.downloads.download(Object.assign({ url: cap.imageSrc, filename: files.image }, opts))
+    .then(function () {
+      return chrome.downloads.download(Object.assign({ url: data, filename: files.sidecar }, opts))
+        .then(function () { return ''; }, function (e) { return 'The image was saved, but its .json wasn\u2019t (' + e.message + ').'; });
+    }, function (e) { return 'Chrome couldn\u2019t save the image (' + e.message + ').'; });
 }

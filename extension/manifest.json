@@ -2,19 +2,14 @@
   "manifest_version": 3,
   "name": "CreditLine",
   "short_name": "CreditLine",
-  "version": "1.2.0",
-  "description": "Right-click any image to log its source, photographer and license to your own Google Sheet.",
+  "version": "2.0.0",
+  "description": "Right-click any image to save it with its source, photographer and license, ready for Draftsman to place with a proper credit.",
   "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "homepage_url": "https://owensappliedthinking.com/",
   "permissions": ["contextMenus", "storage", "activeTab", "scripting", "downloads"],
-  "host_permissions": [
-    "https://script.google.com/*",
-    "https://script.googleusercontent.com/*"
-  ],
-  "optional_host_permissions": ["http://localhost:9876/*"],
   "background": { "service_worker": "background.js" },
   "action": {
-    "default_title": "Log this page's image",
+    "default_title": "Save this page's image with its credit",
     "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
   },
   "options_ui": { "page": "options.html", "open_in_tab": true }

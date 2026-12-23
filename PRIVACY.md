@@ -1,25 +1,24 @@
 # Privacy policy — CreditLine
 
-Last updated: 20 December 2026
+Last updated: 23 December 2026
 
-CreditLine, formerly Image Attribution Logger (the Chrome extension and the bookmarklet), is free software by Owen Corpening, published as part of Owen's Applied Thinking.
+CreditLine, formerly Image Attribution Logger, is a free Chrome extension by Owen Corpening, published as part of Owen's Applied Thinking.
 
 ## What it handles
 
-When you click it, it reads from the page you are on: the page title, the page address, the photographer's name if the page shows one, the address of the image, and the license and creator the page states, if it states them. On a page other than Unsplash, Pexels or Pixabay, CreditLine (the extension or the bookmarklet) shows you what it found before anything is saved; that happens in your browser, and nothing is sent until you click Save.
+When you click it, it reads from the page you are on: the page title, the page address, the photographer's name and profile link if the page shows them, the address of the image, and the license and creator the page states, if it states them. On a page other than Unsplash, Pexels or Pixabay, CreditLine shows you what it found before anything is saved, for you to correct or cancel; that happens in your browser.
+
+On a search or collection grid where a photo's card shows no credit, it reads that photo's own page, on the same site, for the photographer's name.
 
 ## Where that goes
 
-- **To your own Google Apps Script web app**, the one you deploy in your own Google account, which writes the row to your own Google Sheet. The author has no access to your web app, your Sheet or the data.
-- **Your web app** may look up the photographer with the Unsplash or Pexels API, sending them the photo's ID, using API keys you add yourself.
-- **To your Downloads folder**: the image itself, if you leave image download on, and a `.meta.json` file recording where it came from, unless you turn that off.
-- **To `http://localhost:9876`**, only if you turn on the optional title server, which runs on your own computer.
+Only to your own Downloads folder: the image, and a small `.json` file beside it recording where it came from, in a folder inside Downloads (`CreditLine` unless you choose another).
 
-Nothing is sent to the author or to any other server. There is no analytics, tracking or advertising.
+Nothing is sent to the author or to any other server. CreditLine has no server, and there is no analytics, tracking or advertising.
 
 ## What is stored
 
-The extension keeps your web app URL, your secret token and your toggles in Chrome's local extension storage on your computer. Uninstalling the extension removes them.
+The extension keeps one setting, the name of that folder, in Chrome's local extension storage on your computer. Uninstalling the extension removes it. The files it saved stay in your Downloads folder until you delete them.
 
 ## Contact
 

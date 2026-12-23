@@ -1,12 +1,10 @@
 {
   "name": "oat-creditline",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "description": "**Stop leaving images out of your articles because you forgot where you found them.**",
-  "main": "bookmarklet.js",
+  "main": "extension/background.js",
   "scripts": {
     "test": "jest",
-    "build": "bash build-bookmarklet.sh",
-    "deploy": "bash deploy.sh",
     "package:extension": "sh scripts/package-extension.sh"
   },
   "repository": {
@@ -24,7 +22,6 @@
   "devDependencies": {
     "jest": "^30.3.0",
     "jsdom": "25.0.1",
-    "playwright": "^1.62.1",
-    "terser": "5.36.0"
+    "playwright": "^1.62.1"
   }
 }

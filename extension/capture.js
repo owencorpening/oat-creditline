@@ -40,10 +40,6 @@
     return '.jpg';
   }
 
-  function isWebAppUrl(url) {
-    return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(String(url || '').trim());
-  }
-
   // A Creative Commons license's name from its link: CC BY-SA 4.0, CC0 1.0,
   // Public Domain Mark 1.0. Empty for anything else.
   function ccLicenseName(url) {
@@ -68,22 +64,23 @@
   }
 
   // Turns what was scraped from the page (plus a right-clicked image, if any)
-  // into the capture the web app expects.
-  function buildCapture(page, clickedSrc, postTitle) {
-    var name = toCamelCase(page.title) || 'newImage';
+  // into a capture: what the review dialog shows and the sidecar is made from.
+  function buildCapture(page, clickedSrc) {
+    var title = String(page.title || '').replace(/\s+/g, ' ').trim();
+    var name = toCamelCase(title) || 'newImage';
     var imageSrc = clickedSrc || page.imageSrc || '';
     var lic = chooseLicense(page.url, page.credit);
     var creator = page.photographer || (page.credit && page.credit.creator) || '';
     return {
       name: name,
+      title: title,
       url: page.url,
       photographer: creator || 'UNKNOWN',
+      creatorUrl: page.creatorUrl || '',
       license: lic.license,
       licenseUrl: lic.licenseUrl,
       licenseFrom: lic.from,
-      postTitle: (postTitle || '').trim(),
-      imageSrc: imageSrc,
-      filename: name + getExt(imageSrc)
+      imageSrc: imageSrc
     };
   }
 
@@ -121,77 +118,105 @@
     return out;
   }
 
-  // The token as Apps Script stores it. Takes a pasted .credentials line
-  // ("SECRET_TOKEN=abc") or a quoted value as well as the bare token.
-  function cleanToken(token) {
-    return String(token || '').trim().replace(/^SECRET_TOKEN\s*=\s*/i, '').replace(/^(['"])(.*)\1$/, '$2').trim();
+  // The license as Draftsman's local folder reads it: a short id, plus the
+  // version and link of a Creative Commons license. unknown when nobody could
+  // tell; text the author typed that isn't one of these is kept as typed, and
+  // Draftsman asks before using it.
+  var SITE_IDS = { 'Unsplash License': 'unsplash', 'Pexels License': 'pexels', 'Pixabay Content License': 'pixabay' };
+  function licenseFields(capture) {
+    var name = String(capture.license || '').trim();
+    var out = {};
+    if (!name || name === 'MANUAL CHECK REQUIRED') return { license: 'unknown' };
+    if (SITE_IDS[name]) return { license: SITE_IDS[name] };
+    var m = name.match(/^CC (BY(?:-NC)?(?:-SA|-ND)?) (\d+(?:\.\d+)?)$/i) ||
+            name.match(/^(CC0) (\d+(?:\.\d+)?)$/i) ||
+            name.match(/^(Public Domain Mark) (\d+(?:\.\d+)?)$/i);
+    if (m) {
+      var id = m[1].toLowerCase();
+      out.license = id === 'cc0' ? 'cc0' : id === 'public domain mark' ? 'pdm' : 'cc-' + id;
+      out.licenseVersion = m[2];
+    } else {
+      out.license = name;
+    }
+    if (capture.licenseUrl) out.licenseUrl = capture.licenseUrl;
+    return out;
   }
 
-  function buildRequestUrl(webAppUrl, token, capture) {
-    var params = new URLSearchParams({
-      name: capture.name,
-      url: capture.url,
-      photographer: capture.photographer,
-      license: capture.license,
-      postTitle: capture.postTitle,
-      imageSrc: capture.imageSrc,
-      token: cleanToken(token)
+  function isUnknown(capture) {
+    return licenseFields(capture).license === 'unknown';
+  }
+
+  // The sidecar saved beside each image, <image>.json, in the format
+  // Draftsman's local folder reads (license, title, creator, creatorUrl,
+  // sourceUrl), plus three it doesn't need: imageUrl, capturedAt, capturedWith.
+  function sidecar(capture, version, now) {
+    var out = licenseFields(capture);
+    var lic = { license: out.license };
+    if (out.licenseVersion) lic.licenseVersion = out.licenseVersion;
+    if (out.licenseUrl) lic.licenseUrl = out.licenseUrl;
+    if (capture.title) lic.title = capture.title;
+    var creator = String(capture.photographer || '').trim();
+    if (creator && creator !== 'UNKNOWN') lic.creator = creator;
+    if (capture.creatorUrl) lic.creatorUrl = capture.creatorUrl;
+    lic.sourceUrl = capture.url;
+    lic.imageUrl = capture.imageSrc;
+    lic.capturedAt = (now || new Date()).toISOString();
+    lic.capturedWith = 'CreditLine ' + version;
+    return lic;
+  }
+
+  // The folder inside Downloads that captures go to: plain names only, so
+  // Chrome takes it and nothing can climb out of Downloads. Empty means the
+  // default; null means it can't be used.
+  var DEFAULT_FOLDER = 'CreditLine';
+  function cleanFolder(folder) {
+    var parts = String(folder == null ? '' : folder).replace(/\\/g, '/').split('/')
+      .map(function (p) { return p.trim(); }).filter(Boolean);
+    if (!parts.length) return DEFAULT_FOLDER;
+    for (var i = 0; i < parts.length; i++) {
+      if (!/^[A-Za-z0-9 _-][A-Za-z0-9 ._-]*$/.test(parts[i]) || /\.$/.test(parts[i])) return null;
+    }
+    return parts.join('/');
+  }
+
+  // The first 6 hex characters of the SHA-256 of text (the image's address),
+  // so a file's name tells captures apart and the same image saved again
+  // replaces itself.
+  function shortHash(text) {
+    var c = (typeof crypto !== 'undefined' && crypto.subtle) ? crypto : require('crypto').webcrypto;
+    return c.subtle.digest('SHA-256', new TextEncoder().encode(String(text))).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).slice(0, 3)
+        .map(function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('');
     });
-    return webAppUrl.trim() + '?' + params.toString();
   }
 
-  // Code.gs answers "Success" or "Unauthorized" as plain text.
-  function parseResult(status, body) {
-    var text = String(body || '').trim();
-    if (status >= 200 && status < 300 && text === 'Success') return { ok: true, message: 'Logged to your Sheet' };
-    if (text === 'Unauthorized') return { ok: false, message: 'Your web app rejected the token. Check it in the options.' };
-    if (status >= 400) return { ok: false, message: 'Your web app answered HTTP ' + status + '.' };
-    return { ok: false, message: 'Unexpected reply from your web app. Is the URL the /exec one?' };
-  }
-
-  // Why a capture's license is unknown, for tools and people reading the .meta.json.
-  function unknownLicenseReason(url) {
-    var host = hostOf(url);
-    if (!host) return 'The page address couldn\u2019t be read, so where the image came from is unknown.';
-    return 'CreditLine reads a license only from Unsplash, Pexels and Pixabay; ' + host +
-      ' isn\u2019t one of them, and its license wasn\u2019t read from the page. Check the page.';
-  }
-
-  // The provenance sidecar. The Sheet says MANUAL CHECK REQUIRED for a license it
-  // can't tell; here it is "unknown" with the reason, so other tools (Draftsman)
-  // read it without knowing CreditLine's wording. The page (url) and the image's own
-  // address (imageSrc) stay, so the original can be followed back.
-  function metaJson(capture) {
-    var known = !!capture.license && capture.license !== 'MANUAL CHECK REQUIRED';
-    var meta = {
-      name: capture.name,
-      url: capture.url,
-      photographer: capture.photographer,
-      license: known ? capture.license : 'unknown'
+  // Where the image and its sidecar go, inside Downloads.
+  function filesFor(capture, folder, hash) {
+    var stem = capture.name + '-' + hash;
+    return {
+      stem: stem,
+      image: folder + '/' + stem + getExt(capture.imageSrc),
+      sidecar: folder + '/' + stem + '.json'
     };
-    if (!known) meta.licenseReason = unknownLicenseReason(capture.url);
-    if (known && capture.licenseUrl) meta.licenseUrl = capture.licenseUrl;
-    if (known && capture.licenseFrom && capture.licenseFrom !== 'site') meta.licenseFrom = capture.licenseFrom;
-    meta.imageSrc = capture.imageSrc;
-    return JSON.stringify(meta, null, 2);
   }
 
   var api = {
     LICENSES: LICENSES,
+    DEFAULT_FOLDER: DEFAULT_FOLDER,
     toCamelCase: toCamelCase,
     detectLicense: detectLicense,
     getExt: getExt,
-    isWebAppUrl: isWebAppUrl,
-    cleanToken: cleanToken,
     buildCapture: buildCapture,
-    buildRequestUrl: buildRequestUrl,
-    parseResult: parseResult,
-    metaJson: metaJson,
     ccLicenseName: ccLicenseName,
     chooseLicense: chooseLicense,
     needsReview: needsReview,
     applyReview: applyReview,
-    unknownLicenseReason: unknownLicenseReason
+    licenseFields: licenseFields,
+    isUnknown: isUnknown,
+    sidecar: sidecar,
+    cleanFolder: cleanFolder,
+    shortHash: shortHash,
+    filesFor: filesFor
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IAL = api;
