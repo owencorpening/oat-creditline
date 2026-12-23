@@ -2,7 +2,7 @@
 
 ## Status
 - **State:** 2.0.0 on master, not tagged or released. The Google Sheet, the Apps Script web app and the bookmarklet are gone (Dec 23, per the Dec 20 "CreditLine into Draftsman" plan). The store still has 1.0.1.
-- **Next action:** film the listing video (docs/listing-video/recording-steps.md), then tag v2.0.0 and upload the zip to the existing Chrome Web Store item (Owen's step).
+- **Next action:** Owen works through docs/store/checklist.md: test the zip in Chrome, make screenshots, tag v2.0.0, upload to the existing Chrome Web Store item. The video and the redrawn tiles (issue #42) can follow.
 - **Last updated:** 2026-12-23
 
 ## What this repo is
@@ -17,6 +17,7 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 | `extension/background.js` | Service worker: menus, `scrapePage` and `reviewCredit` (run in the page, self-contained), saving, the toast |
 | `extension/options.*` | The one setting: folder inside Downloads |
 | `scripts/package-extension.sh` | Store zip, `dist/creditline-<version>.zip` |
+| `docs/store/listing.md`, `docs/store/checklist.md` | The store listing's text, and Owen's upload steps |
 | `tools/record-listing.mjs`, `tools/render-listing-video.sh` | The store listing video (docs/listing-video/) |
 
 ## Commands
