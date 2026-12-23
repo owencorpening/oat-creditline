@@ -197,6 +197,8 @@ npm run package:extension # writes dist/creditline-<version>.zip
 npm run build             # prints the bookmarklet
 ```
 
+The Chrome Web Store listing video is recorded and rendered by `tools/record-listing.mjs` and `tools/render-listing-video.sh`; see [docs/listing-video/](docs/listing-video/recording-steps.md).
+
 The author's own extras (a downloads watcher with an inbox, a script that files images into project folders, and a ledger mirror) are documented in [docs/personal-pipeline.md](docs/personal-pipeline.md). None of them are needed to use the logger.
 
 ---
