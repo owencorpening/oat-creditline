@@ -9,7 +9,6 @@ Owen's steps, in order. The text to paste is in [listing.md](listing.md).
 | Two tests in Chrome | **Yes** | Step 2 |
 | Screenshots of 2.0 | **Yes**: the store requires at least one | Step 3 |
 | Limited Use sentence in PRIVACY.md | **Yes**: Chrome's policy asks for it | Step 4, your approval |
-| Marquee and small promo tile | No, both are optional | [Issue #42](https://github.com/owencorpening/oat-creditline/issues/42) |
 | Listing video | No, it's optional | Not filmed or rendered. [recording-steps.md](../listing-video/recording-steps.md) |
 
 ## 1. The zip
@@ -115,10 +114,10 @@ new item: its users wouldn't get the update.
 - [ ] **Store icon**: `brand/exports/chrome-extension-icon128.png`, the same file
       as the icon in the zip.
 - [ ] **Screenshots**: remove every one from 1.0.1, then add those from step 3.
-- [ ] **Do not upload the old tiles**, `brand/exports/cws-marquee-1400x560.png`
-      and `brand/exports/cws-promo-small-440x280.png`. Wait for the redrawn ones
-      from issue #42. If tiles are already on the live item, remove any that show a
-      spreadsheet or mention Google Sheets.
+- [ ] **Small promo tile**: `brand/exports/cws-promo-small-440x280.png`.
+- [ ] **Marquee**: `brand/exports/cws-marquee-1400x560.png`. Both tiles were redrawn
+      for 2.0 and show an image and its record in a folder. If tiles are already on
+      the live item, replace them with these.
 - [ ] **Video**: leave the field empty, and remove any video of 1.0.1. Once the
       new one is filmed, rendered and on YouTube, add its link.
 

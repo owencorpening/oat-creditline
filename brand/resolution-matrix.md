@@ -1,6 +1,6 @@
 # CreditLine Resolution Matrix
 
-Platforms: Chrome extension (plus a bookmarklet, which carries no icon): the four extension icons, the store icon (96 px art in 128), the small promo tile and the marquee.
+Platforms: Chrome extension on the Chrome Web Store: the four extension icons, the store icon (96 px art in 128), the small promo tile and the marquee.
 
 ## Source Files (master/)
 | File | Dimensions | Notes | Status |

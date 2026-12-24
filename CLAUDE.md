@@ -2,7 +2,7 @@
 
 ## Status
 - **State:** 2.0.0 on master, not tagged or released. The Google Sheet, the Apps Script web app and the bookmarklet are gone (Dec 23, per the Dec 20 "CreditLine into Draftsman" plan). The store still has 1.0.1.
-- **Next action:** Owen works through docs/store/checklist.md: test the zip in Chrome, make screenshots, tag v2.0.0, upload to the existing Chrome Web Store item. The video and the redrawn tiles (issue #42) can follow.
+- **Next action:** Owen works through docs/store/checklist.md: test the zip in Chrome, make screenshots, tag v2.0.0, upload to the existing Chrome Web Store item. The tiles in brand/exports are redrawn for 2.0 (issue #42); the video can follow.
 - **Last updated:** 2026-12-23
 
 ## What this repo is
