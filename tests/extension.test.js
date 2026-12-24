@@ -154,7 +154,9 @@ describe('extension package', () => {
   test('asks only for the permissions the README explains', () => {
     expect(manifest.permissions.sort()).toEqual(['activeTab', 'contextMenus', 'downloads', 'scripting', 'storage']);
     expect(manifest).not.toHaveProperty('host_permissions');
-    expect(manifest).not.toHaveProperty('optional_host_permissions');
+    // Asked for only when the "write the credit into the image file" option is turned on.
+    expect(manifest.optional_host_permissions).toEqual(['https://*/*']);
+    expect(manifest).not.toHaveProperty('optional_permissions');
   });
 
   test('the store zip holds every file the extension uses', () => {
@@ -177,14 +179,15 @@ describe('extension package', () => {
         runtime: { onInstalled: on('installed') },
         contextMenus: { onClicked: on('menu'), create: () => {} },
         action: { onClicked: on('action') },
+        permissions: { onRemoved: on('removed') },
       },
-      importScripts: f => vm.runInContext(fs.readFileSync(ext(f), 'utf8'), sandbox),
+      importScripts: (...fs_) => fs_.forEach(f => vm.runInContext(fs.readFileSync(ext(f), 'utf8'), sandbox)),
       URLSearchParams,
     };
     sandbox.self = sandbox;
     vm.createContext(sandbox);
     vm.runInContext(fs.readFileSync(ext('background.js'), 'utf8'), sandbox);
-    expect(Object.keys(listeners).sort()).toEqual(['action', 'installed', 'menu']);
+    expect(Object.keys(listeners).sort()).toEqual(['action', 'installed', 'menu', 'removed']);
     expect(typeof sandbox.IAL.buildCapture).toBe('function');
   });
 });

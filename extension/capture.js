@@ -280,7 +280,7 @@
     if (format === 'markdown') {
       return href ? '[' + escapeMarkdown(text) + '](' + href.replace(/\(/g, '%28').replace(/\)/g, '%29') + ')' : escapeMarkdown(text);
     }
-    return href ? text + ' (' + href + ')' : text;
+    return href && format !== 'words' ? text + ' (' + href + ')' : text;
   }
 
   // A Creative Commons license's own page, when only its name is known.
@@ -295,14 +295,15 @@
   // "Photo by NAME on SITE" for the stock sites, which names no license (an
   // Unsplash+ image isn't under the free one); "TITLE by NAME, LICENSE"
   // elsewhere. What isn't known is left out.
+  // format 'words' is the text without any address.
   function creditLine(capture, format) {
-    format = creditFormat(format);
+    if (format !== 'words') format = creditFormat(format);
     if (format === 'rich') format = 'html';
     var one = function (s) { return String(s || '').replace(/\s+/g, ' ').trim(); };
     var creator = one(capture.photographer);
     if (creator === 'UNKNOWN') creator = '';
     // In plain text the person's own link would only be clutter.
-    var by = creator && linked(creator, format === 'text' ? '' : capture.creatorUrl, format);
+    var by = creator && linked(creator, format === 'text' || format === 'words' ? '' : capture.creatorUrl, format);
     var license = isUnknown(capture) ? '' : one(capture.license);
     var own = detectLicense(capture.url);
     if (own !== 'MANUAL CHECK REQUIRED') {
@@ -314,6 +315,36 @@
     var title = one(capture.title).replace(/^File:(.+?)(?:\.\w{2,5})? - Wikimedia Commons$/, '$1');
     return linked(title || 'Image', capture.url, format) + (by ? ' by ' + by : '') +
       (license ? ', ' + linked(license, capture.licenseUrl || ccLicenseLink(license), format) : '');
+  }
+
+  // The credit written into the image file (embed.js), blank for what isn't
+  // known. The stock sites' license pages are linked, but Unsplash's only for an
+  // image from the address its free photos use: an Unsplash+ image isn't under
+  // that license.
+  var LICENSE_PAGES = {
+    'Unsplash License': 'https://unsplash.com/license',
+    'Pexels License': 'https://www.pexels.com/license/',
+    'Pixabay Content License': 'https://pixabay.com/service/license-summary/'
+  };
+  function licenseLink(capture) {
+    if (isUnknown(capture)) return '';
+    var license = String(capture.license).trim();
+    if (license === 'Unsplash License') {
+      var src = capture.imageSrc || '';
+      return hostOf(src) === 'images.unsplash.com' && src.indexOf('premium_photo') === -1 ? LICENSE_PAGES[license] : '';
+    }
+    return webLink(capture.licenseUrl) || ccLicenseLink(license) || LICENSE_PAGES[license] || '';
+  }
+  function embeddedCredit(capture) {
+    var creator = String(capture.photographer || '').trim();
+    if (creator === 'UNKNOWN') creator = '';
+    return {
+      creator: creator,
+      title: String(capture.title || '').trim(),
+      credit: creator ? creditLine(capture, 'words') : '',
+      source: webLink(capture.url),
+      webStatement: licenseLink(capture)
+    };
   }
 
   // What the toast's button copies: { text, html }, html only for rich text.
@@ -477,6 +508,7 @@
     creditFormat: creditFormat,
     creditLine: creditLine,
     creditToCopy: creditToCopy,
+    embeddedCredit: embeddedCredit,
     cleanFolder: cleanFolder,
     shortHash: shortHash,
     filesFor: filesFor,

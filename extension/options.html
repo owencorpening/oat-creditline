@@ -13,6 +13,7 @@
   p.lead { margin:0 0 24px; opacity:.8; }
   label { display:block; font-weight:600; margin:18px 0 6px; }
   input[type=text], select { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; font:inherit; }
+  label.check { display:flex; gap:8px; align-items:baseline; }
   option { background:var(--paper); color:var(--ink); }
   .hint { font-size:13px; opacity:.75; margin-top:4px; }
   button { margin-top:24px; padding:9px 18px; border:0; border-radius:6px; background:var(--sage); color:var(--paper); font:inherit; font-weight:600; cursor:pointer; }
@@ -41,6 +42,10 @@
     <option value="text">Plain text</option>
   </select>
   <div class="hint">After a save, <strong>Copy credit</strong> on the message in the corner of the page copies a credit you can paste under the image.</div>
+
+  <label class="check"><input id="embedCredit" type="checkbox"> Also write the credit into the image file</label>
+  <div class="hint">Adds the creator, title, credit, source page and license link to saved JPEG and PNG files, so the credit survives if the image is moved. The picture itself isn't changed, and a creator or copyright already in the file is kept. WebP, GIF and files over 10 MB are saved as they are.</div>
+  <div class="hint">When you save this setting, Chrome asks to let CreditLine <strong>read and change your data on all websites</strong>. CreditLine uses that only to read the image you're saving, wherever it is hosted. Turning this off gives the access back.</div>
 
   <p class="hint"><a href="credits.html">Credits list</a>: name the article you're working on, and see or export what you saved for each one. It's also in the menu when you right-click the toolbar button.</p>
 

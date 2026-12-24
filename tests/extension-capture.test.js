@@ -105,7 +105,7 @@ describe('capture', () => {
   const UNSPLASH_PAGE = { title: 'Blue wave', url: 'https://unsplash.com/photos/x', photographer: 'Ann', creatorUrl: 'https://unsplash.com/@ann', imageSrc: IMG };
   // failUrl: Chrome refuses that one address. items: what chrome.downloads.search
   // says about an address once it has been fetched.
-  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG, failUrl = '', items = {}, failList = false } = {}) {
+  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG, failUrl = '', items = {}, failList = false, sites = false, body } = {}) {
     const downloads = [];
     const sidecars = [];
     const removed = [];
@@ -115,15 +115,18 @@ describe('capture', () => {
     let credit = null;
     let reviewed = null;
     let fetched = 0;
+    let finished = false; // every save ends by setting the button's title
     const sandbox = {
       setTimeout, clearTimeout, URL,
       btoa, unescape, encodeURIComponent, Promise, console, TextEncoder, Uint8Array, Array,
       crypto: require('crypto').webcrypto,
-      fetch: () => { fetched++; return Promise.reject(new Error('no network')); },
+      AbortController, Response,
+      fetch: () => { fetched++; return body ? Promise.resolve(new Response(body.bytes || body, { status: body.status || 200, headers: body.headers || {} })) : Promise.reject(new Error('no network')); },
       chrome: {
         runtime: { onInstalled: { addListener() {} }, getManifest: () => ({ version: '2.0.0' }) },
+        permissions: { onRemoved: { addListener(fn) { stored.onRemoved = fn; } }, contains: () => Promise.resolve(sites) },
         contextMenus: { onClicked: { addListener() {} }, create() {} },
-        action: { onClicked: { addListener() {} }, setBadgeBackgroundColor() {}, setBadgeText() {}, setTitle() {} },
+        action: { onClicked: { addListener() {} }, setBadgeBackgroundColor() {}, setBadgeText() {}, setTitle() { finished = true; } },
         storage: { local: { 
           get: defaults => Promise.resolve({ ...defaults, ...stored }),
           set: o => (failList ? Promise.reject(new Error('QUOTA_BYTES')) : Promise.resolve(Object.assign(stored, o))),
@@ -149,11 +152,15 @@ describe('capture', () => {
       },
     };
     sandbox.self = sandbox;
-    sandbox.importScripts = f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'extension', f), 'utf8'), sandbox);
+    sandbox.importScripts = (...files) => files.forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'extension', f), 'utf8'), sandbox));
     vm.createContext(sandbox);
     vm.runInContext(bgSrc, sandbox);
     sandbox.capture({ id: 1, title: 'Blue wave', url: 'https://unsplash.com/photos/x' }, clicked);
-    return new Promise(r => setTimeout(r, 50)).then(() => ({
+    const done = async () => {
+      for (let i = 0; i < 400 && !finished; i++) await new Promise(r => setTimeout(r, 10));
+      await new Promise(r => setTimeout(r, 10));
+    };
+    return done().then(() => ({
       files: downloads.map(d => d.filename), downloads, toast, toastOk, sidecars, reviewed, fetched, removed, credit, rows: IAL.rowsFrom(stored),
     }));
   }
@@ -189,6 +196,60 @@ describe('capture', () => {
     run({ folder: '../elsewhere' }).then(({ files }) => {
       expect(files[0]).toMatch(/^CreditLine\//);
     }));
+
+  describe('writing the credit into the file', () => {
+    const JPG = fs.readFileSync(path.join(__dirname, 'fixtures', 'plain.jpg'));
+    const on = { embedCredit: true };
+    const image = r => r.downloads[0];
+    const file = `CreditLine/blueWave-${HASH}.jpg`;
+
+    test('off: nothing is fetched, and Chrome downloads the address as before', async () => {
+      const r = await run({}, { sites: true, body: JPG });
+      expect(r.fetched).toBe(0);
+      expect(image(r).url).toBe(IMG);
+    });
+    test('on: the edited file is saved under the same name, with the same record', async () => {
+      const r = await run({ ...on }, { sites: true, body: JPG });
+      expect(r.files).toEqual([file, file.replace('.jpg', '.json')]);
+      expect(image(r).url).toMatch(/^data:image\/jpeg;base64,/);
+      expect(Buffer.from(image(r).url.split(',')[1], 'base64').toString('utf8')).toContain('<rdf:li>Ann</rdf:li>');
+      expect(r.toast).toContain('Credit written into the file');
+      expect(r.sidecars[0].imageUrl).toBe(IMG);
+    });
+    test.each([
+      ['can\'t be read', undefined, /couldn’t be read/],
+      ['is refused', { bytes: 'no', status: 403 }, /couldn’t be read/],
+      ['is a WebP', Buffer.from('RIFF\0\0\0\0WEBPVP8 '), /WebP files are saved as they are/],
+      ['is cut off', JPG.subarray(0, 200), /looks damaged/],
+      ['says it is too big', { bytes: JPG, headers: { 'content-length': '10485761' } }, /over 10 MB/],
+      ['turns out too big', Buffer.alloc(10485761), /over 10 MB/],
+    ])('when the image %s, the original is saved and the toast says so', async (_, body, why) => {
+      const r = await run({ ...on }, { sites: true, body });
+      expect(image(r).url).toBe(IMG);
+      expect(r.files).toHaveLength(2);
+      expect(r.toastOk).toBe(true);
+      expect(r.toast.at(-1)).toMatch(/^The credit wasn’t written into the file: /);
+      expect(r.toast.at(-1)).toMatch(why);
+    });
+    test('access taken away: the option goes off, and saving works', async () => {
+      const stored = { ...on };
+      const r = await run(stored, { sites: false, body: JPG });
+      expect(r.fetched).toBe(0);
+      expect(image(r).url).toBe(IMG);
+      expect(stored.embedCredit).toBe(false);
+      stored.embedCredit = true;
+      stored.onRemoved({ origins: ['https://*/*'] });
+      await new Promise(done => setTimeout(done, 10));
+      expect(stored.embedCredit).toBe(false);
+    });
+    test('a larger version that can\'t be had falls back to the shown copy, which gets the credit', async () => {
+      const big = 'https://x.example/big.jpg';
+      const page = { ...UNSPLASH_PAGE, imageSrc: IMG, offered: { base: 'https://unsplash.com/', src: '', sets: [{ srcset: `${IMG} 800w, ${big} 1600w`, img: true }], original: '' } };
+      const r = await run({ ...on }, { sites: true, page, failUrl: big });
+      expect(r.downloads[0].url).toBe(IMG);
+      expect(r.toast.join('\n')).toMatch(/larger version couldn’t be downloaded[\s\S]*wasn’t written/);
+    });
+  });
 
   test('with an article, both files go to its subfolder and the list gets a row', () =>
     run({ article: 'Water Part XI' }).then(({ files, toast, rows }) => {

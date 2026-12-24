@@ -110,13 +110,31 @@ Each capture is two files in `Downloads/CreditLine/`:
 
 You can edit a record by hand, for example to set the license to `own`, `cc0` or `cc-by` when you know better.
 
+### Writing the credit into the image file
+
+Off by default. In the options, tick **Also write the credit into the image file**, and saved JPEG and PNG files carry the credit themselves, so it survives if the image is moved or renamed. It's written as XMP, which photo apps and ExifTool read:
+
+| Field | What |
+| --- | --- |
+| `dc:creator` | The photographer |
+| `dc:title` | The page's title |
+| `photoshop:Credit` | The credit line, such as "Photo by Ann Lee on Unsplash" |
+| `dc:source` | The source page |
+| `xmpRights:WebStatement` | The license's page |
+
+- **The picture isn't changed.** Its data is copied as it is, never saved again.
+- **What the file already says wins.** A creator or copyright already in it, as XMP, IPTC or EXIF, is kept and ours is left out.
+- **Nothing is guessed.** An unknown creator or license is left out. An image that may be from Unsplash+ never gets the free license's link.
+- **Some files are saved as they are,** and the toast says so: WebP, GIF, anything over 10 MB, damaged files, files with metadata that can't be changed safely, and signed ones (Content Credentials), where a change would break the signature.
+- **It needs site access.** Images are often hosted on another site than the page, so turning this on makes Chrome ask to let CreditLine read data on all websites. It's used only to read the image you're saving, without your cookies. Say no, or take it away later, and the option turns itself off; saving works as before.
+
 ### With Draftsman
 
 Draftsman's local image folder reads these files as they are. When it asks where your images are, answer `~/Downloads/CreditLine`. It places an image with its credit, and one whose license is `unknown` only after you say yes to that image. It also looks in subfolders, two levels deep, so it finds captures saved for an article.
 
 ## Security and privacy
 
-- CreditLine asks for no access to any website: it reads the tab you click in (`activeTab`), and nothing else
+- CreditLine asks for no access to any website when you install it: it reads the tab you click in (`activeTab`), and nothing else. Only the option to write the credit into image files asks for more, when you turn it on
 - It has no server and sends nothing; its settings (the folder, the current article and the credit's format) and the credits list stay in this browser. **Copy credit** writes to your clipboard and never reads it
 - Treat the saved `.json` files like any download: they hold the addresses of the pages you saved images from
 
@@ -127,6 +145,7 @@ Draftsman's local image folder reads these files as they are. When it asks where
 | `contextMenus` | The "Log this image" menu items, and the credits list on the toolbar button's menu |
 | `activeTab`, `scripting` | Reading the title, photographer, license and image address of the tab you clicked in, and showing the check and the result there |
 | `downloads` | Saving the image and its `.json` |
+| Access to `https` sites (optional) | Asked for only if you turn on writing the credit into image files: reading the image you're saving from the site that hosts it |
 | `storage` | Keeping your settings and the credits list in this browser |
 
 ## Alternatives

@@ -13,7 +13,7 @@ Owen's steps, in order. The text to paste is in [listing.md](listing.md).
 
 ## 1. The zip
 
-- [ ] **Rebuild it first:** the credits list (issue #46) changed `extension/` after
+- [ ] **Rebuild it first:** the credits list (#46) and the credit inside the file (#48) changed `extension/` after
       this zip was made. `cd ~/dev/oat-creditline && npm run package:extension`.
       The size and SHA-256 below are the old zip's.
 - [ ] Use `~/dev/oat-creditline/dist/creditline-2.0.0.zip`: 19,046 bytes, SHA-256
@@ -52,6 +52,14 @@ other copy of CreditLine first.
 - [ ] Right-click the toolbar button → **Credits list and current article**. Name an
       article, save a photo, and check it lands in that subfolder and in the list.
 - [ ] **Export CSV**, then open it in Google Sheets (only LibreOffice was tried).
+
+**The credit inside the file**
+
+- [ ] In the options, tick **Also write the credit into the image file** and **Save**.
+      Chrome asks for site access: say no, and the box unticks. Tick it again and say
+      yes. Save an Unsplash photo; the toast says "Credit written into the file".
+- [ ] Take the access away in `chrome://extensions` → CreditLine → Details, and
+      save again. The image saves as usual, and the box is unticked.
 
 **With "Ask where to save each file" on**
 
