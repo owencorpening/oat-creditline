@@ -1,9 +1,9 @@
 /* global IAL, importScripts */
 importScripts('capture.js');
 
-// The folder inside Downloads that captures are saved to. Nothing else to set
-// up: a fresh install works as it is.
-var DEFAULTS = { folder: IAL.DEFAULT_FOLDER };
+// The folder inside Downloads that captures are saved to, and the format of the
+// copied credit. Nothing has to be set up: a fresh install works as it is.
+var DEFAULTS = { folder: IAL.DEFAULT_FOLDER, creditFormat: IAL.DEFAULT_CREDIT_FORMAT };
 
 chrome.runtime.onInstalled.addListener(function () {
   chrome.contextMenus.create({ id: 'log-image', title: 'Log this image', contexts: ['image'] });
@@ -306,20 +306,102 @@ function scrapePage(clickedSrc) {
   });
 }
 
-// Runs inside the page: a small toast in the corner, gone after 6 s.
-function showToast(lines, ok) {
+// Runs inside the page: a small toast in the corner, gone after 6 s. After a
+// save it also has a button that copies the credit ({ text, html, label }), and
+// stays 20 s, or as long as the pointer or the keyboard is on it. Tab goes
+// straight to the button; Escape closes the toast.
+function showToast(lines, ok, credit) {
   var id = 'ial-toast';
   var old = document.getElementById(id);
   if (old) old.remove();
   var box = document.createElement('div');
   box.id = id;
-  box.setAttribute('role', 'status');
   box.style.cssText = 'position:fixed;z-index:2147483647;right:16px;bottom:16px;max-width:360px;' +
-    'padding:12px 14px;border-radius:8px;font:14px/1.4 system-ui,sans-serif;white-space:pre-line;' +
+    'padding:12px 14px;border-radius:8px;font:14px/1.4 system-ui,sans-serif;white-space:pre-line;outline:none;' +
     'box-shadow:0 4px 16px rgba(0,0,0,.25);color:#F4F1EA;background:' + (ok ? '#2D4E36' : '#7A2E2E');
-  box.textContent = lines.join('\n');
+  var message = document.createElement('div');
+  message.setAttribute('role', 'status');
+  message.textContent = lines.join('\n');
+  box.appendChild(message);
   document.documentElement.appendChild(box);
-  setTimeout(function () { box.remove(); }, 6000);
+  if (!credit) {
+    setTimeout(function () { box.remove(); }, 6000);
+    return;
+  }
+
+  var before = document.activeElement;
+  var timer = 0;
+  function close() {
+    clearTimeout(timer);
+    var hadFocus = box.contains(document.activeElement);
+    box.remove();
+    if (hadFocus && before && before.focus) before.focus({ preventScroll: true });
+  }
+  function closeIn(ms) { clearTimeout(timer); timer = setTimeout(close, ms); }
+
+  function closeSoon() {
+    if (document.activeElement !== button && !box.matches(':hover')) closeIn(8000);
+  }
+
+  var button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = credit.label;
+  // !important on each, so the page's own button styles can't hide or change it.
+  button.style.cssText = ('all:initial;display:inline-block;box-sizing:border-box;margin-top:10px;padding:7px 12px;border-radius:6px;' +
+    'background:#F4F1EA;color:#1E2A22;font:600 14px/1.4 system-ui,sans-serif;cursor:pointer;').replace(/;/g, ' !important;') + 'outline-offset:2px';
+  button.addEventListener('focus', function () { clearTimeout(timer); button.style.setProperty('outline', '3px solid #D9A93A', 'important'); });
+  button.addEventListener('blur', function () { button.style.setProperty('outline', 'none', 'important'); closeSoon(); });
+  box.addEventListener('mouseenter', function () { clearTimeout(timer); });
+  box.addEventListener('mouseleave', closeSoon);
+  box.addEventListener('keydown', function (e) {
+    // The page's own shortcuts shouldn't react to keys meant for the toast.
+    e.stopPropagation();
+    if (e.key === 'Escape') close();
+  });
+
+  // Pages without https have no navigator.clipboard; the older copy command
+  // works there. Both need only the click.
+  function copyOldWay() {
+    var put = false;
+    function onCopy(e) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      e.clipboardData.setData('text/plain', credit.text);
+      if (credit.html) e.clipboardData.setData('text/html', credit.html);
+      put = true;
+    }
+    window.addEventListener('copy', onCopy, true);
+    try { document.execCommand('copy'); } catch (e) { put = false; }
+    window.removeEventListener('copy', onCopy, true);
+    return put;
+  }
+  function copy() {
+    if (!navigator.clipboard) return Promise.resolve(copyOldWay());
+    var done = credit.html && typeof ClipboardItem === 'function'
+      ? navigator.clipboard.write([new ClipboardItem({
+        'text/plain': new Blob([credit.text], { type: 'text/plain' }),
+        'text/html': new Blob([credit.html], { type: 'text/html' })
+      })])
+      : navigator.clipboard.writeText(credit.text);
+    return done.then(function () { return true; }, copyOldWay);
+  }
+  button.addEventListener('click', function () {
+    copy().then(function (copied) {
+      message.textContent = copied ? '\u2713 Credit copied' : 'The credit couldn\u2019t be copied. Here it is:\n' + credit.text;
+      button.remove();
+      closeIn(copied ? 3000 : 30000);
+    });
+  });
+  box.appendChild(button);
+
+  // Focus goes to the toast, not the button, so a stray Space scrolls the page
+  // instead of copying. Never taken from someone typing.
+  var typing = before && (/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(before.tagName) || before.isContentEditable);
+  if (!typing) {
+    box.tabIndex = -1;
+    box.focus({ preventScroll: true });
+  }
+  closeIn(20000);
 }
 
 // Runs inside the page: shows what was found and lets the author correct it
@@ -417,12 +499,19 @@ function review(tabId, cap) {
     .catch(function () { return cap; });
 }
 
-function notify(tabId, lines, ok) {
+function notify(tabId, lines, ok, credit) {
   chrome.action.setBadgeBackgroundColor({ color: ok ? '#3F6B4A' : '#B03A2E', tabId: tabId });
   chrome.action.setBadgeText({ text: ok ? '✓' : '!', tabId: tabId });
   chrome.action.setTitle({ title: lines.join('\n'), tabId: tabId });
-  chrome.scripting.executeScript({ target: { tabId: tabId }, func: showToast, args: [lines, ok] })
+  chrome.scripting.executeScript({ target: { tabId: tabId }, func: showToast, args: [lines, ok, credit || null] })
     .catch(function () { /* chrome:// or store pages: the badge and its tooltip still say it */ });
+}
+
+// The credit for the toast's button, which says so when the license is unknown.
+function creditButton(cap, format) {
+  var credit = IAL.creditToCopy(cap, format);
+  credit.label = IAL.isUnknown(cap) ? 'Copy credit (license unknown)' : 'Copy credit';
+  return credit;
 }
 
 // The toast's lines for a saved capture.
@@ -454,10 +543,11 @@ function capture(tab, clickedSrc) {
           notify(tab.id, ['\u2717 No image found on this page, so nothing was saved.'], false);
           return;
         }
-        if (!cap.shownSrc) return save(tab.id, cap, folder, saveImage, []);
+        var format = settings.creditFormat;
+        if (!cap.shownSrc) return save(tab.id, cap, folder, format, saveImage, []);
         chrome.action.setBadgeText({ text: '\u2026', tabId: tab.id }); // a large file can take a while
-        return save(tab.id, cap, folder, saveLargerImage, []).then(function (saved) {
-          return saved || save(tab.id, IAL.shownCopy(cap), folder, saveImage,
+        return save(tab.id, cap, folder, format, saveLargerImage, []).then(function (saved) {
+          return saved || save(tab.id, IAL.shownCopy(cap), folder, format, saveImage,
             ['The larger version couldn\u2019t be downloaded, so this is the size on the page']);
         });
       });
@@ -468,13 +558,13 @@ function capture(tab, clickedSrc) {
 
 // Saves one capture and shows the result. Resolves to false, with nothing
 // shown, only when saveLargerImage couldn't get the file.
-function save(tabId, cap, folder, getImage, extraLines) {
+function save(tabId, cap, folder, format, getImage, extraLines) {
   return IAL.shortHash(cap.imageSrc).then(function (hash) {
     var files = IAL.filesFor(cap, folder, hash);
     return saveFiles(cap, files, getImage).then(function (err) {
       if (err === null) return false;
       if (err) notify(tabId, ['\u2717 ' + err], false);
-      else notify(tabId, savedLines(folder, files, cap).concat(extraLines), true);
+      else notify(tabId, savedLines(folder, files, cap).concat(extraLines), true, creditButton(cap, format));
       return true;
     });
   });

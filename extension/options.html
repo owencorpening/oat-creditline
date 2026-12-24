@@ -12,7 +12,8 @@
   h1 { font-size:22px; margin:0 0 4px; }
   p.lead { margin:0 0 24px; opacity:.8; }
   label { display:block; font-weight:600; margin:18px 0 6px; }
-  input[type=text] { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; font:inherit; }
+  input[type=text], select { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; font:inherit; }
+  option { background:var(--paper); color:var(--ink); }
   .hint { font-size:13px; opacity:.75; margin-top:4px; }
   button { margin-top:24px; padding:9px 18px; border:0; border-radius:6px; background:var(--sage); color:var(--paper); font:inherit; font-weight:600; cursor:pointer; }
   #status { margin-left:12px; }
@@ -31,6 +32,15 @@
   <div class="hint">Left empty, it's <code>CreditLine</code>. Chrome can only save inside Downloads, so this is a folder there.</div>
 
   <p class="hint">When Draftsman asks where your images are, answer <code id="path">~/Downloads/CreditLine</code> (or wherever your Downloads folder is).</p>
+
+  <label for="creditFormat">Format of a copied credit</label>
+  <select id="creditFormat">
+    <option value="rich">Rich text (Substack, Google Docs, Word)</option>
+    <option value="html">HTML</option>
+    <option value="markdown">Markdown</option>
+    <option value="text">Plain text</option>
+  </select>
+  <div class="hint">After a save, <strong>Copy credit</strong> on the message in the corner of the page copies a credit you can paste under the image.</div>
 
   <button id="save">Save</button><span id="status" role="status"></span>
 

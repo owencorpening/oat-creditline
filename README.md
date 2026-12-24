@@ -45,7 +45,7 @@ What it's for, in three cases: [docs/use-cases.md](docs/use-cases.md).
 2. **The size**: a right-click saves the largest version the page itself offers of that image (its `srcset` or `<picture>`), and on a Wikimedia Commons file page the original file. If CreditLine can't be sure it's the same picture, or the larger file won't download, it saves the copy you clicked. It never makes up an address, and it leaves Unsplash+ previews as they are
 3. **The license**: on Unsplash, Pexels and Pixabay it's the site's own license. On any other page, the extension reads what the page states (Wikimedia Commons' license box, schema.org data, a license link beside the image such as Flickr's, a `rel="license"` link, Dublin Core tags) and **shows it to you before anything is saved**: the creator, the license and the source page, which you can correct, or cancel. A license link in the page's head or footer is skipped, since that's the license of the site's text (Wikipedia's). If the page states none and you type none, it's saved as `unknown`
 4. **Saving**: Chrome saves the image, then its record, into `Downloads/CreditLine/` (or the folder you choose in the options)
-5. **A toast** on the page says where it went, with the file name, photographer and license. When the license is unknown, it says Draftsman will ask you before using that image
+5. **A toast** on the page says where it went, with the file name, photographer and license. When the license is unknown, it says Draftsman will ask you before using that image. **Copy credit** on the toast copies a credit to paste under the image (by keyboard: Tab, then Enter)
 
 ## Install
 
@@ -63,6 +63,15 @@ That's all: there's nothing to set up. Once it's on the Chrome Web Store, instal
 4. The image and its `.json` land in `Downloads/CreditLine/`
 
 To save somewhere else inside Downloads, open the extension's options (right-click its toolbar icon → **Options**) and change **Folder inside Downloads**. Chrome only lets an extension save inside your Downloads folder.
+
+### Copying the credit
+
+**Copy credit** gives you, with links:
+
+- on Unsplash, Pexels and Pixabay: Photo by Ann Lee on Unsplash
+- anywhere else: Harbor at dusk by Ann Lee, CC BY 4.0
+
+A photographer the page doesn't show is left out. When the license is unknown the button says so, and the credit names no license. It's copied as rich text, which pastes with its links into Substack, Google Docs or Word; the options page also has HTML, Markdown and plain text.
 
 ## Where captures go
 
@@ -97,7 +106,7 @@ Draftsman's local image folder reads these files as they are. When it asks where
 ## Security and privacy
 
 - CreditLine asks for no access to any website: it reads the tab you click in (`activeTab`), and nothing else
-- It has no server and sends nothing; the only setting, the folder name, stays in this browser
+- It has no server and sends nothing; its two settings, the folder name and the credit's format, stay in this browser. **Copy credit** writes to your clipboard and never reads it
 - Treat the saved `.json` files like any download: they hold the addresses of the pages you saved images from
 
 ## Permissions and why
@@ -107,7 +116,7 @@ Draftsman's local image folder reads these files as they are. When it asks where
 | `contextMenus` | The "Log this image" menu items |
 | `activeTab`, `scripting` | Reading the title, photographer, license and image address of the tab you clicked in, and showing the check and the result there |
 | `downloads` | Saving the image and its `.json` |
-| `storage` | Keeping your folder name in this browser |
+| `storage` | Keeping your folder name and credit format in this browser |
 
 ## Alternatives
 

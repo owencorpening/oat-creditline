@@ -258,6 +258,71 @@
     return lic;
   }
 
+  // The credit's formats, for the options page. rich is HTML for an editor,
+  // with plain text beside it for anywhere else.
+  var CREDIT_FORMATS = ['rich', 'html', 'markdown', 'text'];
+  var DEFAULT_CREDIT_FORMAT = 'rich';
+  function creditFormat(format) {
+    return CREDIT_FORMATS.indexOf(format) === -1 ? DEFAULT_CREDIT_FORMAT : format;
+  }
+
+  function escapeHtml(text) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function escapeMarkdown(text) {
+    return text.replace(/[\\`*_[\]<>#|]/g, '\\$&'); // the same set as Draftsman's
+  }
+
+  // text, linked to url when that is a web address. format: html, markdown or text.
+  function linked(text, url, format) {
+    var href = resolve(String(url || ''));
+    if (format === 'html') return href ? '<a href="' + escapeHtml(href) + '">' + escapeHtml(text) + '</a>' : escapeHtml(text);
+    if (format === 'markdown') {
+      return href ? '[' + escapeMarkdown(text) + '](' + href.replace(/\(/g, '%28').replace(/\)/g, '%29') + ')' : escapeMarkdown(text);
+    }
+    return href ? text + ' (' + href + ')' : text;
+  }
+
+  // A Creative Commons license's own page, when only its name is known.
+  function ccLicenseLink(name) {
+    var m = name.match(/^CC (BY(?:-NC)?(?:-SA|-ND)?) (\d+(?:\.\d+)?)$/i);
+    if (m) return 'https://creativecommons.org/licenses/' + m[1].toLowerCase() + '/' + m[2] + '/';
+    m = name.match(/^(CC0|Public Domain Mark) (\d+(?:\.\d+)?)$/i);
+    return m ? 'https://creativecommons.org/publicdomain/' + (/^cc0$/i.test(m[1]) ? 'zero' : 'mark') + '/' + m[2] + '/' : '';
+  }
+
+  // The credit to paste under the image, worded as Draftsman words it:
+  // "Photo by NAME on SITE" for the stock sites, which names no license (an
+  // Unsplash+ image isn't under the free one); "TITLE by NAME, LICENSE"
+  // elsewhere. What isn't known is left out.
+  function creditLine(capture, format) {
+    format = creditFormat(format);
+    if (format === 'rich') format = 'html';
+    var one = function (s) { return String(s || '').replace(/\s+/g, ' ').trim(); };
+    var creator = one(capture.photographer);
+    if (creator === 'UNKNOWN') creator = '';
+    // In plain text the person's own link would only be clutter.
+    var by = creator && linked(creator, format === 'text' ? '' : capture.creatorUrl, format);
+    var license = isUnknown(capture) ? '' : one(capture.license);
+    var own = detectLicense(capture.url);
+    if (own !== 'MANUAL CHECK REQUIRED') {
+      var site = linked({ 'Unsplash License': 'Unsplash', 'Pexels License': 'Pexels', 'Pixabay Content License': 'Pixabay' }[own], capture.url, format);
+      var other = license && license !== own ? ', ' + linked(license, capture.licenseUrl, format) : '';
+      return (by ? 'Photo by ' + by + ' on ' : 'Photo from ') + site + other;
+    }
+    // Wikimedia Commons titles its pages "File:Harbor at dusk.jpg - Wikimedia Commons".
+    var title = one(capture.title).replace(/^File:(.+?)(?:\.\w{2,5})? - Wikimedia Commons$/, '$1');
+    return linked(title || 'Image', capture.url, format) + (by ? ' by ' + by : '') +
+      (license ? ', ' + linked(license, capture.licenseUrl || ccLicenseLink(license), format) : '');
+  }
+
+  // What the toast's button copies: { text, html }, html only for rich text.
+  function creditToCopy(capture, format) {
+    format = creditFormat(format);
+    if (format !== 'rich') return { text: creditLine(capture, format), html: '' };
+    return { text: creditLine(capture, 'text'), html: creditLine(capture, 'html') };
+  }
+
   // The folder inside Downloads that captures go to: plain names only, so
   // Chrome takes it and nothing can climb out of Downloads. Empty means the
   // default; null means it can't be used.
@@ -310,6 +375,11 @@
     licenseFields: licenseFields,
     isUnknown: isUnknown,
     sidecar: sidecar,
+    CREDIT_FORMATS: CREDIT_FORMATS,
+    DEFAULT_CREDIT_FORMAT: DEFAULT_CREDIT_FORMAT,
+    creditFormat: creditFormat,
+    creditLine: creditLine,
+    creditToCopy: creditToCopy,
     cleanFolder: cleanFolder,
     shortHash: shortHash,
     filesFor: filesFor
