@@ -7,13 +7,14 @@
 
 ## What this repo is
 
-CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/`. Right-click an image → it saves the image and a `.json` sidecar (license, title, creator, creatorUrl, sourceUrl, imageUrl, capturedAt, capturedWith) into `Downloads/<folder>/` (default `CreditLine`), named `<camelName>-<6 hex of SHA-256 of the image URL>.<ext>` / `.json`. Draftsman's local folder source reads that format. No server, no host permissions, nothing sent anywhere.
+CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/`. Right-click an image → it saves the image and a `.json` sidecar (license, title, creator, creatorUrl, sourceUrl, imageUrl, capturedAt, capturedWith) into `Downloads/<folder>/` (default `CreditLine`), named `<camelName>-<6 hex of SHA-256 of the image URL>.<ext>` / `.json`. Draftsman's local folder source reads that format. No server, no host permissions at install, nothing sent anywhere.
 
 ## Key files
 
 | File | Purpose |
 | ---- | ------- |
 | `extension/capture.js` | Pure helpers (no chrome.*): capture, license ids, sidecar, folder, file names. Loaded by the service worker and by Jest |
+| `extension/embed.js` | Pure byte functions that write the credit into a JPEG or PNG as XMP (option, off by default, needs the optional `https://*/*`). Anything damaged or unfamiliar is refused, and the original is saved |
 | `extension/background.js` | Service worker: menus, `scrapePage` and `reviewCredit` (run in the page, self-contained), saving, the toast |
 | `extension/options.*` | Settings: folder inside Downloads, format of a copied credit |
 | `extension/credits.*` | The credits list: current article (a subfolder), captures by article, CSV export. One `credit:<article>/<hash>` key per row in chrome.storage.local, so saves at the same moment can't lose one |

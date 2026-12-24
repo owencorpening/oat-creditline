@@ -45,6 +45,7 @@ What it does
 - When no license is found and you don't enter one, it records the license as "unknown" instead of guessing.
 - On a search grid, it records the photo you clicked, not the search page.
 - The toolbar button saves the page's main image.
+- If you turn it on, the credit is also written into the saved JPEG or PNG file itself.
 - A credits list shows what you saved for each article, marks unknown licenses, and exports to a CSV file. It is stored only in this browser.
 
 Getting started
@@ -88,8 +89,8 @@ Save an image the user chooses to their Downloads folder, together with a record
 
 ### Permission justifications
 
-One for each entry in `permissions`. The manifest has no host permissions,
-optional permissions or content scripts.
+One for each entry in `permissions`, and one for the optional site access. The
+manifest has no required host permissions and no content scripts.
 
 `contextMenus`
 
@@ -100,13 +101,13 @@ Adds the right-click items that start a save: "Log this image" on an image and "
 `storage`
 
 ```text
-Keeps the extension's settings (the folder inside Downloads, the current article's name and the format of a copied credit) and the user's credits list in chrome.storage.local on the user's computer. The list holds the title, creator, license, page address, image address, file name and date of each image the user saved. The user can delete any of it.
+Keeps the extension's settings (the folder inside Downloads, the current article's name, the format of a copied credit and whether to write credits into image files) and the user's credits list in chrome.storage.local on the user's computer. The list holds the title, creator, license, page address, image address, file name and date of each image the user saved. The user can delete any of it.
 ```
 
 `activeTab`
 
 ```text
-Gives access to the current tab only after the user clicks a CreditLine menu item or its toolbar button. It is used to read that page's title, address, image address, creator and license. The extension requests no host permissions.
+Gives access to the current tab only after the user clicks a CreditLine menu item or its toolbar button. It is used to read that page's title, address, image address, creator and license. No site access is requested at install.
 ```
 
 `scripting`
@@ -120,6 +121,16 @@ Runs functions packaged with the extension in the tab the user clicked in. They 
 ```text
 Saves two files to a folder inside the user's Downloads: the chosen image and a .json record of its source, creator and license. The extension doesn't read or change the user's other downloads.
 ```
+
+Host permission, optional: `https://*/*`
+
+```text
+Requested only when the user turns on "Also write the credit into the image file", which is off by default. The extension then fetches the one image the user is saving, from whichever site hosts it, and adds its creator, source and license to the file saved on the user's computer. Images are often hosted on a different site from the page, and the user can save from any site, so no shorter list of sites would work. It is not used to read pages. Turning the option off removes the access, and saving works without it.
+```
+
+**For Owen:** Chrome may review an extension that can ask for every site more
+closely, even though it is optional. If 2.0.0 should go through review without
+it, leave this feature for the next version.
 
 ### Remote code
 
@@ -166,6 +177,7 @@ https://github.com/owencorpening/oat-creditline/blob/master/PRIVACY.md
 | The copy the page is showing | `info.srcUrl` in `background.js`; `buildCapture` in `capture.js` |
 | Toolbar button saves the main image | `chrome.action.onClicked`, `bestImage` in `background.js` |
 | Folder inside Downloads | `cleanFolder` in `capture.js`; `options.js` |
-| No server or analytics | No host permissions; the only `fetch` is the same-site one above, and the image goes through `chrome.downloads` |
+| Credit inside the file | `embed.js`; `embedding`, `readImage` in `background.js` |
+| No server or analytics | No required host permissions; the only `fetch` calls are the same-site one above and `readImage`, for the image being saved, and the image goes through `chrome.downloads` |
 | The credits list, kept only in this browser | `addToList` in `background.js`; `creditRow`, `toCsv` in `capture.js`; `credits.js` |
 | Draftsman's format | The `sidecar` comment in `capture.js`, and the README's "With Draftsman" |

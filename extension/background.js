@@ -1,10 +1,10 @@
-/* global IAL, importScripts */
-importScripts('capture.js');
+/* global IAL, IALEmbed, importScripts */
+importScripts('capture.js', 'embed.js');
 
 // The folder inside Downloads that captures are saved to, the article they are
 // for (a folder inside that one; none means no folder), and the format of the
 // copied credit. Nothing has to be set up: a fresh install works as it is.
-var DEFAULTS = { folder: IAL.DEFAULT_FOLDER, article: '', creditFormat: IAL.DEFAULT_CREDIT_FORMAT };
+var DEFAULTS = { folder: IAL.DEFAULT_FOLDER, article: '', creditFormat: IAL.DEFAULT_CREDIT_FORMAT, embedCredit: false };
 
 chrome.runtime.onInstalled.addListener(function () {
   chrome.contextMenus.create({ id: 'log-image', title: 'Log this image', contexts: ['image'] });
@@ -12,6 +12,19 @@ chrome.runtime.onInstalled.addListener(function () {
   // On the toolbar button's own right-click menu; a plain click still saves.
   chrome.contextMenus.create({ id: 'credits', title: 'Credits list and current article', contexts: ['action'] });
 });
+
+// Site access for the "write the credit into the image file" option, taken away
+// in Chrome's settings: the option goes off with it.
+var EMBED_SITES = { origins: ['https://*/*'] };
+chrome.permissions.onRemoved.addListener(function () { canEmbed(true); });
+
+// Whether to embed: the option is on and Chrome still allows it.
+function canEmbed(on) {
+  if (on !== true) return Promise.resolve(false);
+  return chrome.permissions.contains(EMBED_SITES).then(function (allowed) {
+    return allowed || chrome.storage.local.set({ embedCredit: false }).then(function () { return false; });
+  }).catch(function () { return false; });
+}
 
 chrome.contextMenus.onClicked.addListener(function (info, tab) {
   if (info.menuItemId === 'credits') {
@@ -552,11 +565,15 @@ function capture(tab, clickedSrc) {
           return;
         }
         var format = settings.creditFormat;
-        if (!cap.shownSrc) return save(tab.id, cap, article, folder, format, saveImage, []);
-        chrome.action.setBadgeText({ text: '\u2026', tabId: tab.id }); // a large file can take a while
-        return save(tab.id, cap, article, folder, format, saveLargerImage, []).then(function (saved) {
-          return saved || save(tab.id, IAL.shownCopy(cap), article, folder, format, saveImage,
-            ['The larger version couldn\u2019t be downloaded, so this is the size on the page']);
+        return canEmbed(settings.embedCredit).then(function (embed) {
+          var how = function (capture, getImage) { return embed ? embedding(capture, getImage) : { get: getImage, lines: [] }; };
+          if (cap.shownSrc || embed) chrome.action.setBadgeText({ text: '\u2026', tabId: tab.id }); // a large file can take a while
+          if (!cap.shownSrc) return save(tab.id, cap, article, folder, format, how(cap, saveImage), []);
+          return save(tab.id, cap, article, folder, format, how(cap, saveLargerImage), []).then(function (saved) {
+            var shown = IAL.shownCopy(cap);
+            return saved || save(tab.id, shown, article, folder, format, how(shown, saveImage),
+              ['The larger version couldn\u2019t be downloaded, so this is the size on the page']);
+          });
         });
       });
   }).catch(function (err) {
@@ -566,17 +583,18 @@ function capture(tab, clickedSrc) {
 
 // Saves one capture and shows the result. Resolves to false, with nothing
 // shown, only when saveLargerImage couldn't get the file.
-function save(tabId, cap, article, folder, format, getImage, extraLines) {
+// how: { get (saveImage, saveLargerImage or embedding's), lines (for the toast, filled in by get) }.
+function save(tabId, cap, article, folder, format, how, extraLines) {
   return IAL.shortHash(cap.imageSrc).then(function (hash) {
     var files = IAL.filesFor(cap, folder, hash);
-    return saveFiles(cap, files, getImage).then(function (err) {
+    return saveFiles(cap, files, how.get).then(function (err) {
       if (err === null) return false;
       if (err) {
         notify(tabId, ['\u2717 ' + err], false);
         return true;
       }
       return addToList(cap, article, folder, files).then(function (listed) {
-        var lines = savedLines(folder, files, cap).concat(extraLines, listed ? [] : ['It couldn\u2019t be added to your credits list']);
+        var lines = savedLines(folder, files, cap).concat(extraLines, how.lines, listed ? [] : ['It couldn\u2019t be added to your credits list']);
         notify(tabId, lines, true, creditButton(cap, format));
         return true;
       });
@@ -592,6 +610,75 @@ function addToList(cap, article, folder, files) {
     row[key] = IAL.creditRow(cap, article, folder, files, new Date());
     return chrome.storage.local.set(row);
   }).then(function () { return true; }, function () { return false; });
+}
+
+// --- The credit inside the image file (embed.js) ---
+
+// Edited bytes go to Chrome as a data: address, since a service worker can't make
+// a blob: one and the offscreen page that could needs a permission at install.
+// 10 MB was saved that way in Chrome 151; 25 MB crashed the worker.
+var EMBED_MAX_BYTES = 10 * 1024 * 1024;
+var EMBED_TIMEOUT_MS = 30000;
+var NOT_EMBEDDED = {
+  webp: 'WebP files are saved as they are',
+  gif: 'GIF files are saved as they are',
+  type: 'it isn\u2019t a JPEG or PNG',
+  damaged: 'the file looks damaged',
+  unfamiliar: 'the file has metadata CreditLine can\u2019t safely change',
+  signed: 'the file is signed, and a change would break that',
+  big: 'the file is over 10 MB',
+  unread: 'the image couldn\u2019t be read'
+};
+
+// Wraps a way of saving the image: writes the credit into it first when that
+// works, and otherwise saves the original exactly that way.
+function embedding(cap, getImage) {
+  var how = { lines: [] };
+  how.get = function (url, filename) {
+    return readImage(url).then(function (read) {
+      return read.reason ? read : IALEmbed.embedCredit(read.bytes, IAL.embeddedCredit(cap));
+    }).then(function (made) {
+      if (made.reason) return original(made.reason);
+      return chrome.downloads.download(Object.assign({ url: IALEmbed.dataUrl(made.bytes, made.type), filename: filename }, OVERWRITE))
+        .then(function () { how.lines = ['Credit written into the file']; return ''; },
+          function (e) { return /USER_CANCELED/.test(e.message) ? CANCELED : original('unread'); });
+    });
+    function original(reason) {
+      how.lines = [reason === 'already' ? 'The file already has its own credit, so nothing was written into it'
+        : 'The credit wasn\u2019t written into the file: ' + NOT_EMBEDDED[reason]];
+      return getImage(url, filename);
+    }
+  };
+  return how;
+}
+
+// The image's bytes: { bytes } or { reason }. No cookies are sent.
+function readImage(url) {
+  var stop = new AbortController();
+  var timer = setTimeout(function () { stop.abort(); }, EMBED_TIMEOUT_MS);
+  return fetch(url, { credentials: 'omit', signal: stop.signal }).then(function (res) {
+    if (!res.ok) return { reason: 'unread' };
+    if (Number(res.headers.get('content-length')) > EMBED_MAX_BYTES) return { reason: 'big' };
+    var reader = res.body.getReader(), parts = [], size = 0;
+    function next() {
+      return reader.read().then(function (r) {
+        if (r.done) {
+          var bytes = new Uint8Array(size), at = 0;
+          parts.forEach(function (p) { bytes.set(p, at); at += p.length; });
+          return { bytes: bytes };
+        }
+        size += r.value.length;
+        if (size > EMBED_MAX_BYTES) return { reason: 'big' };
+        parts.push(r.value);
+        return next();
+      });
+    }
+    return next();
+  }).catch(function () { return { reason: 'unread' }; }).then(function (out) {
+    clearTimeout(timer);
+    if (out.reason) stop.abort(); // the rest isn't needed
+    return out;
+  });
 }
 
 var OVERWRITE = { conflictAction: 'overwrite', saveAs: false };

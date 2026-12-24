@@ -16,11 +16,13 @@ Only to your own Downloads folder: the image, and a small `.json` file beside it
 
 Nothing is sent to the author or to any other server. CreditLine has no server, and there is no analytics, tracking or advertising.
 
+If you turn on **Also write the credit into the image file**, which is off by default, Chrome asks you to give CreditLine access to websites. CreditLine then uses it for one thing: when you save an image, it reads that image from the site that hosts it, without your cookies, and adds the creator, title, credit, source page and license link to the file saved on your computer. Anyone you give that file to can read them. It reads no other page or site. Turning the option off gives the access back.
+
 ## What is stored
 
 The extension keeps these in Chrome's local extension storage on your computer, and sends them nowhere:
 
-- its settings: the name of that folder, the current article's name and the format of copied credits
+- its settings: the name of that folder, the current article's name the format of copied credits, and whether credits are written into image files
 - the credits list: for each image you saved, its article, file name, title, creator, license, page address, image address and the date
 
 You can delete a row, an article's rows or the whole list on the credits page. Uninstalling the extension removes the list and the settings. The files it saved stay in your Downloads folder until you delete them. A CSV you export is an ordinary file in your downloads.
