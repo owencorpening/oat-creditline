@@ -169,7 +169,7 @@ https://github.com/owencorpening/oat-creditline/blob/master/PRIVACY.md
 | Claim | Code |
 | --- | --- |
 | Two files; what the record holds | `saveFiles` in `background.js`; `sidecar`, `filesFor` in `capture.js` |
-| The stock sites' own licenses | `LICENSES`, `detectLicense` in `capture.js`, by the page's address alone. It can't tell an image there that has different terms, hence "Check the license before you publish" |
+| The stock sites' own licenses | `LICENSES`, `detectLicense`, `chooseLicense` in `capture.js`, by the page's address, and on Unsplash by the image's address too, for Unsplash+. It can't tell other images there that have different terms, hence "Check the license before you publish" |
 | Licenses stated on other pages | `readPageCredit` in `background.js` |
 | Check, correct or cancel before saving | `needsReview` in `capture.js`; `review`, `reviewCredit` in `background.js` |
 | "unknown" when nothing is found or entered | `licenseFields` in `capture.js` |

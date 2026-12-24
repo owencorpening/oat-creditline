@@ -40,6 +40,10 @@ other copy of CreditLine first.
 - [ ] On an Unsplash, a Pexels and a Pixabay search grid, right-click a photo →
       **Log this image**. The saved image is the photo you clicked, and larger
       than its preview.
+- [ ] On Unsplash, right-click an Unsplash+ image → **Log this image**, on a photo
+      page and on a search grid, then use the toolbar button on the photo page. Each
+      time the form says it needs an Unsplash+ subscription, and the record says
+      `"license": "unsplash-plus"`. A free photo still saves without the form.
 - [ ] On a page that states no license, save without typing one. The record says
       `"license": "unknown"`.
 
