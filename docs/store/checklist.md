@@ -13,16 +13,12 @@ Owen's steps, in order. The text to paste is in [listing.md](listing.md).
 
 ## 1. The zip
 
-- [ ] **Rebuild it first:** the credits list (#46) and the credit inside the file (#48) changed `extension/` after
-      this zip was made. `cd ~/dev/oat-creditline && npm run package:extension`.
-      The size and SHA-256 below are the old zip's.
-- [ ] Use `~/dev/oat-creditline/dist/creditline-2.0.0.zip`: 19,046 bytes, SHA-256
-      `a71fbb863d224b0b183178d2c3f5748275885bbae0f6e50884e3977aadbf6b07`.
-      Check with `sha256sum ~/dev/oat-creditline/dist/creditline-2.0.0.zip`.
+- [ ] `cd ~/dev/oat-creditline && bin/release 2.0.0`. It runs the tests, builds
+      and checks the zip, merges the version bump, and prints the zip's path, size
+      and SHA-256, then these steps with each field's text. `--dry-run` first shows
+      all of it without merging anything.
 
-A rebuild (`npm run package:extension`) gives a different SHA-256 if the files'
-dates differ, even with the same contents. If anything in `extension/` changes,
-rebuild and test again.
+If anything in `extension/` changes after that, run it again and repeat the tests.
 
 ## 2. Test that zip in Chrome
 
@@ -105,9 +101,9 @@ main checkout. Its clips are already 1280x800:
 
 ## 5. Tag the release
 
-- [ ] Once the tests pass, tag `v2.0.0` on master and push the tag. The release
-      workflow attaches its own build of the zip to a GitHub release. Its SHA-256
-      will differ from the one above.
+- [ ] Once the tests pass, push the tag with the commands `bin/release` printed. The
+      release workflow attaches its own build of the zip to a GitHub release. Its
+      SHA-256 will differ from the one you upload.
 
 ## 6. Upload and fill in the dashboard
 

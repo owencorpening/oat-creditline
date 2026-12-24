@@ -167,6 +167,19 @@ The Chrome Web Store listing video is recorded and rendered by `tools/record-lis
 
 Until 2.0, CreditLine wrote each capture to a Google Sheet through an Apps Script web app, and had a bookmarklet version. Both are retired; they are in the git history up to v1.2.0.
 
+## Releasing
+
+For the maintainer. Entries for the next version go under "Unreleased" in `CHANGELOG.md`. Then:
+
+```bash
+bin/release 2.0.0 --dry-run   # try it: nothing is committed, pushed or merged
+bin/release 2.0.0
+```
+
+It refuses to start with uncommitted changes, off `master`, or if the version is already tagged. Then it sets the version, dates the changelog entry, writes `RELEASE_NOTES.md` from it, runs the tests, builds the store zip into `dist/`, checks what's inside, and merges the bump through a pull request. It works in a temporary copy, so if anything fails, your checkout is as it was. If it stops after the pull request is open, run it again and it carries on.
+
+It never pushes a tag or uploads anything. It ends with a numbered list of the steps that are yours: the tests in Chrome, the tag, and the Chrome Web Store upload with the text for each field.
+
 ---
 
 <sub>**AN OAT TOOL** from [Owen's Applied Thinking](https://owensappliedthinking.com/): *Where reasoning meets the real world.*</sub>

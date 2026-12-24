@@ -2,7 +2,7 @@
 
 ## Status
 - **State:** 2.0.0 on master, not tagged or released. The Google Sheet, the Apps Script web app and the bookmarklet are gone (Dec 23, per the Dec 20 "CreditLine into Draftsman" plan). The store still has 1.0.1.
-- **Next action:** Owen works through docs/store/checklist.md: test the zip in Chrome, make screenshots, tag v2.0.0, upload to the existing Chrome Web Store item. The tiles in brand/exports are redrawn for 2.0 (issue #42); the video can follow.
+- **Next action:** Owen works through docs/store/checklist.md: run `bin/release 2.0.0`, test the zip in Chrome, make screenshots, push the tag, upload to the existing Chrome Web Store item. The tiles in brand/exports are redrawn for 2.0 (issue #42); the video can follow.
 - **Last updated:** 2026-12-23
 
 ## What this repo is
@@ -18,6 +18,8 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 | `extension/background.js` | Service worker: menus, `scrapePage` and `reviewCredit` (run in the page, self-contained), saving, the toast |
 | `extension/options.*` | Settings: folder inside Downloads, format of a copied credit |
 | `extension/credits.*` | The credits list: current article (a subfolder), captures by article, CSV export. One `credit:<article>/<hash>` key per row in chrome.storage.local, so saves at the same moment can't lose one |
+| `CHANGELOG.md` | New entries go here, under "Unreleased". `RELEASE_NOTES.md` is written from it by bin/release; don't edit that |
+| `bin/release` | Everything in a release up to the tag and the store upload, which are Owen's (README, "Releasing"). A new file that ships is added to `ZIP_FILES` there and to scripts/package-extension.sh. The lower half is the same in seven repos; change them together |
 | `scripts/package-extension.sh` | Store zip, `dist/creditline-<version>.zip` |
 | `docs/store/listing.md`, `docs/store/checklist.md` | The store listing's text, and Owen's upload steps |
 | `tools/record-listing.mjs`, `tools/render-listing-video.sh` | The store listing video (docs/listing-video/) |
