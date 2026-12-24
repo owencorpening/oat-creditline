@@ -45,7 +45,11 @@ set_version() {
     sub("extension/manifest.json", 1); sub("package.json", 1); sub("package-lock.json", 2);'
 }
 # The release workflow puts RELEASE_NOTES.md on the GitHub release.
-after_bump() { { echo "# CreditLine $VERSION"; echo; section "$VERSION" | trimmed; } > RELEASE_NOTES.md; }
+after_bump() {
+  { echo "# CreditLine $VERSION"; echo
+    echo "<!-- bin/release writes this file from CHANGELOG.md. Do not edit it: add entries to CHANGELOG.md. -->"; echo
+    section "$VERSION" | trimmed; } > RELEASE_NOTES.md
+}
 
 run_checks() { run "npm test" npm test; }
 
