@@ -68,9 +68,7 @@ lines in Inter Medium in limestone (#F4F1EA), the call to action in sage light
 (#A9CDB2), 0.4 s fades. Neither carries a price or a URL. The Web
 Store's own marquee and promo tiles are in `brand/exports/`
 (`cws-marquee-1400x560.png`, `cws-promo-small-440x280.png`); the video doesn't
-use them. They, the README banner and the social card still show the Sheet
-(a spreadsheet grid, and the line "to your own Google Sheet"), so they need
-redrawing before the 2.0 listing.
+use them.
 
 ## Captions
 
