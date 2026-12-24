@@ -128,7 +128,7 @@ describe('where captures are saved', () => {
 
 describe('no Sheet', () => {
   test('nothing in the extension talks to a web app or a local server', () => {
-    ['background.js', 'capture.js', 'options.js', 'options.html'].forEach(f => {
+    ['background.js', 'capture.js', 'options.js', 'options.html', 'credits.js', 'credits.html'].forEach(f => {
       const src = fs.readFileSync(ext(f), 'utf8');
       expect(src).not.toMatch(/script\.google|webAppUrl|token|localhost|Sheet/i);
     });
@@ -155,6 +155,18 @@ describe('extension package', () => {
     expect(manifest.permissions.sort()).toEqual(['activeTab', 'contextMenus', 'downloads', 'scripting', 'storage']);
     expect(manifest).not.toHaveProperty('host_permissions');
     expect(manifest).not.toHaveProperty('optional_host_permissions');
+  });
+
+  test('the store zip holds every file the extension uses', () => {
+    const line = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'package-extension.sh'), 'utf8').match(/^zip .*$/m)[0];
+    fs.readdirSync(ext('.')).filter(f => f !== 'README.md').forEach(f => expect(line.split(' ')).toContain(f));
+  });
+
+  test('the toolbar button still saves; the credits page is on its right-click menu', () => {
+    const src = fs.readFileSync(ext('background.js'), 'utf8');
+    expect(manifest.action).not.toHaveProperty('default_popup');
+    expect(src).toMatch(/action\.onClicked\.addListener\(function \(tab\) \{ capture\(tab, ''\); \}\)/);
+    expect(src).toMatch(/id: 'credits'[^}]*contexts: \['action'\]/);
   });
 
   test('the service worker loads and registers its listeners', () => {

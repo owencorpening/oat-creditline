@@ -15,7 +15,8 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 | ---- | ------- |
 | `extension/capture.js` | Pure helpers (no chrome.*): capture, license ids, sidecar, folder, file names. Loaded by the service worker and by Jest |
 | `extension/background.js` | Service worker: menus, `scrapePage` and `reviewCredit` (run in the page, self-contained), saving, the toast |
-| `extension/options.*` | The one setting: folder inside Downloads |
+| `extension/options.*` | Settings: folder inside Downloads, format of a copied credit |
+| `extension/credits.*` | The credits list: current article (a subfolder), captures by article, CSV export. One `credit:<article>/<hash>` key per row in chrome.storage.local, so saves at the same moment can't lose one |
 | `scripts/package-extension.sh` | Store zip, `dist/creditline-<version>.zip` |
 | `docs/store/listing.md`, `docs/store/checklist.md` | The store listing's text, and Owen's upload steps |
 | `tools/record-listing.mjs`, `tools/render-listing-video.sh` | The store listing video (docs/listing-video/) |

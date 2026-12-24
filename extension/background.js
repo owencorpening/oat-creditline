@@ -1,16 +1,23 @@
 /* global IAL, importScripts */
 importScripts('capture.js');
 
-// The folder inside Downloads that captures are saved to, and the format of the
+// The folder inside Downloads that captures are saved to, the article they are
+// for (a folder inside that one; none means no folder), and the format of the
 // copied credit. Nothing has to be set up: a fresh install works as it is.
-var DEFAULTS = { folder: IAL.DEFAULT_FOLDER, creditFormat: IAL.DEFAULT_CREDIT_FORMAT };
+var DEFAULTS = { folder: IAL.DEFAULT_FOLDER, article: '', creditFormat: IAL.DEFAULT_CREDIT_FORMAT };
 
 chrome.runtime.onInstalled.addListener(function () {
   chrome.contextMenus.create({ id: 'log-image', title: 'Log this image', contexts: ['image'] });
   chrome.contextMenus.create({ id: 'log-page', title: "Log this page's image", contexts: ['page'] });
+  // On the toolbar button's own right-click menu; a plain click still saves.
+  chrome.contextMenus.create({ id: 'credits', title: 'Credits list and current article', contexts: ['action'] });
 });
 
 chrome.contextMenus.onClicked.addListener(function (info, tab) {
+  if (info.menuItemId === 'credits') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('credits.html') });
+    return;
+  }
   capture(tab, info.menuItemId === 'log-image' ? info.srcUrl : '');
 });
 
@@ -525,7 +532,8 @@ function savedLines(folder, files, cap) {
 
 function capture(tab, clickedSrc) {
   chrome.storage.local.get(DEFAULTS).then(function (settings) {
-    var folder = IAL.cleanFolder(settings.folder) || IAL.DEFAULT_FOLDER;
+    var article = IAL.articleFolder(settings.article) || '';
+    var folder = IAL.captureFolder(IAL.cleanFolder(settings.folder) || IAL.DEFAULT_FOLDER, article);
     return chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrapePage, args: [clickedSrc || ''] })
       .then(function (results) {
         var page = (results && results[0] && results[0].result) || { title: tab.title, url: tab.url };
@@ -544,10 +552,10 @@ function capture(tab, clickedSrc) {
           return;
         }
         var format = settings.creditFormat;
-        if (!cap.shownSrc) return save(tab.id, cap, folder, format, saveImage, []);
+        if (!cap.shownSrc) return save(tab.id, cap, article, folder, format, saveImage, []);
         chrome.action.setBadgeText({ text: '\u2026', tabId: tab.id }); // a large file can take a while
-        return save(tab.id, cap, folder, format, saveLargerImage, []).then(function (saved) {
-          return saved || save(tab.id, IAL.shownCopy(cap), folder, format, saveImage,
+        return save(tab.id, cap, article, folder, format, saveLargerImage, []).then(function (saved) {
+          return saved || save(tab.id, IAL.shownCopy(cap), article, folder, format, saveImage,
             ['The larger version couldn\u2019t be downloaded, so this is the size on the page']);
         });
       });
@@ -558,16 +566,32 @@ function capture(tab, clickedSrc) {
 
 // Saves one capture and shows the result. Resolves to false, with nothing
 // shown, only when saveLargerImage couldn't get the file.
-function save(tabId, cap, folder, format, getImage, extraLines) {
+function save(tabId, cap, article, folder, format, getImage, extraLines) {
   return IAL.shortHash(cap.imageSrc).then(function (hash) {
     var files = IAL.filesFor(cap, folder, hash);
     return saveFiles(cap, files, getImage).then(function (err) {
       if (err === null) return false;
-      if (err) notify(tabId, ['\u2717 ' + err], false);
-      else notify(tabId, savedLines(folder, files, cap).concat(extraLines), true, creditButton(cap, format));
-      return true;
+      if (err) {
+        notify(tabId, ['\u2717 ' + err], false);
+        return true;
+      }
+      return addToList(cap, article, folder, files).then(function (listed) {
+        var lines = savedLines(folder, files, cap).concat(extraLines, listed ? [] : ['It couldn\u2019t be added to your credits list']);
+        notify(tabId, lines, true, creditButton(cap, format));
+        return true;
+      });
     });
   });
+}
+
+// Adds the capture to the credits list, or updates its row. The files are
+// already saved, so a list that can't be written is reported, not fatal.
+function addToList(cap, article, folder, files) {
+  return IAL.rowKey(article, cap.imageSrc).then(function (key) {
+    var row = {};
+    row[key] = IAL.creditRow(cap, article, folder, files, new Date());
+    return chrome.storage.local.set(row);
+  }).then(function () { return true; }, function () { return false; });
 }
 
 var OVERWRITE = { conflictAction: 'overwrite', saveAs: false };

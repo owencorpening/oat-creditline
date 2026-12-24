@@ -341,9 +341,12 @@
   // so a file's name tells captures apart and the same image saved again
   // replaces itself.
   function shortHash(text) {
+    return fullHash(text).then(function (hex) { return hex.slice(0, 6); });
+  }
+  function fullHash(text) {
     var c = (typeof crypto !== 'undefined' && crypto.subtle) ? crypto : require('crypto').webcrypto;
     return c.subtle.digest('SHA-256', new TextEncoder().encode(String(text))).then(function (buf) {
-      return Array.from(new Uint8Array(buf)).slice(0, 3)
+      return Array.from(new Uint8Array(buf))
         .map(function (b) { return (b < 16 ? '0' : '') + b.toString(16); }).join('');
     });
   }
@@ -356,6 +359,100 @@
       image: folder + '/' + stem + getExt(capture.imageSrc),
       sidecar: folder + '/' + stem + '.json'
     };
+  }
+
+  // --- The credits list ---
+
+  // An article's name as the one subfolder its captures go to: '' for no
+  // article, null when nothing in the name can be used. A slash becomes a
+  // space, so a name is never more than one folder and can't climb out.
+  function articleFolder(name) {
+    var typed = String(name == null ? '' : name).trim();
+    if (!typed) return '';
+    var safe = typed.normalize('NFKD').replace(/[\u0300-\u036f'\u2019]/g, '')
+      .replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ')
+      .replace(/^[ .]+/, '').slice(0, 80).replace(/[ .]+$/, '');
+    if (!/[A-Za-z0-9]/.test(safe)) return null;
+    // Names Windows keeps for itself.
+    if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(safe)) safe = 'Article ' + safe;
+    return cleanFolder(safe);
+  }
+
+  // The folder for a capture, inside Downloads. With no article it is the main
+  // folder itself.
+  function captureFolder(folder, article) {
+    var sub = articleFolder(article);
+    return sub ? folder + '/' + sub : folder;
+  }
+
+  // Each row has its own storage key, made from the article and the image's
+  // address. So the same image saved again replaces its row, and two saves at
+  // the same moment can't overwrite each other's.
+  var ROW_PREFIX = 'credit:';
+  function rowKey(article, imageUrl) {
+    return fullHash(imageUrl).then(function (hex) { return ROW_PREFIX + (article || '') + '/' + hex; });
+  }
+
+  // One row of the list. files and folder are what the capture was saved as.
+  function creditRow(capture, article, folder, files, now) {
+    var creator = String(capture.photographer || '').trim();
+    return {
+      article: article || '',
+      folder: folder,
+      file: files.image.slice(folder.length + 1),
+      title: capture.title || '',
+      creator: creator === 'UNKNOWN' ? '' : creator,
+      license: isUnknown(capture) ? '' : String(capture.license).trim(),
+      licenseUrl: webLink(capture.licenseUrl || ccLicenseLink(String(capture.license || ''))),
+      sourceUrl: webLink(capture.url),
+      imageUrl: webLink(capture.imageSrc),
+      savedAt: (now || new Date()).toISOString()
+    };
+  }
+
+  // The address if it is http or https, else ''.
+  function webLink(url) {
+    return resolve(String(url || ''));
+  }
+
+  // The rows in everything chrome.storage.local holds, newest first, each with its key.
+  function rowsFrom(stored) {
+    return Object.keys(stored || {}).filter(function (k) {
+      return k.indexOf(ROW_PREFIX) === 0 && stored[k] && typeof stored[k] === 'object';
+    }).map(function (k) {
+      var row = { key: k };
+      Object.keys(stored[k]).forEach(function (f) { row[f] = stored[k][f]; });
+      return row;
+    }).sort(function (a, b) { return String(b.savedAt).localeCompare(String(a.savedAt)); });
+  }
+
+  // The rows by article: [{ article, rows }], articles by name, "no article" last.
+  function byArticle(rows) {
+    var groups = {};
+    rows.forEach(function (r) {
+      var k = 'a:' + (r.article || '');
+      (groups[k] = groups[k] || { article: r.article || '', rows: [] }).rows.push(r);
+    });
+    return Object.keys(groups).map(function (k) { return groups[k]; }).sort(function (a, b) {
+      return !a.article - !b.article || a.article.localeCompare(b.article);
+    });
+  }
+
+  // A CSV cell. Excel, LibreOffice and the like run a cell that starts with = + - or @ (or a tab
+  // or return before one) as a formula; an apostrophe in front makes it text.
+  function csvCell(value) {
+    var text = String(value == null ? '' : value);
+    if (/^\s*[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(text) || /^[\t\r]/.test(text)) text = "'" + text;
+    return /[",;\t\r\n]|^\s|\s$/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+
+  var CSV_COLUMNS = [['Article', 'article'], ['File', 'file'], ['Title', 'title'], ['Creator', 'creator'],
+    ['License', 'license'], ['License link', 'licenseUrl'], ['Source page', 'sourceUrl'], ['Image address', 'imageUrl'], ['Saved', 'savedAt']];
+  // Starts with a byte order mark, so accents are read as UTF-8.
+  function toCsv(rows) {
+    return '\ufeff' + [CSV_COLUMNS.map(function (c) { return c[0]; })].concat(rows.map(function (r) {
+      return CSV_COLUMNS.map(function (c) { return c[1] === 'license' ? r.license || 'unknown' : r[c[1]]; });
+    })).map(function (cells) { return cells.map(csvCell).join(','); }).join('\r\n') + '\r\n';
   }
 
   var api = {
@@ -382,7 +479,17 @@
     creditToCopy: creditToCopy,
     cleanFolder: cleanFolder,
     shortHash: shortHash,
-    filesFor: filesFor
+    filesFor: filesFor,
+    ROW_PREFIX: ROW_PREFIX,
+    articleFolder: articleFolder,
+    captureFolder: captureFolder,
+    rowKey: rowKey,
+    creditRow: creditRow,
+    webLink: webLink,
+    rowsFrom: rowsFrom,
+    byArticle: byArticle,
+    csvCell: csvCell,
+    toCsv: toCsv
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IAL = api;

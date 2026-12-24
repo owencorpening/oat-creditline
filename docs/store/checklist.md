@@ -13,6 +13,9 @@ Owen's steps, in order. The text to paste is in [listing.md](listing.md).
 
 ## 1. The zip
 
+- [ ] **Rebuild it first:** the credits list (issue #46) changed `extension/` after
+      this zip was made. `cd ~/dev/oat-creditline && npm run package:extension`.
+      The size and SHA-256 below are the old zip's.
 - [ ] Use `~/dev/oat-creditline/dist/creditline-2.0.0.zip`: 19,046 bytes, SHA-256
       `a71fbb863d224b0b183178d2c3f5748275885bbae0f6e50884e3977aadbf6b07`.
       Check with `sha256sum ~/dev/oat-creditline/dist/creditline-2.0.0.zip`.
@@ -43,6 +46,12 @@ other copy of CreditLine first.
       than its preview.
 - [ ] On a page that states no license, save without typing one. The record says
       `"license": "unknown"`.
+
+**The credits list**
+
+- [ ] Right-click the toolbar button → **Credits list and current article**. Name an
+      article, save a photo, and check it lands in that subfolder and in the list.
+- [ ] **Export CSV**, then open it in Google Sheets (only LibreOffice was tried).
 
 **With "Ask where to save each file" on**
 
