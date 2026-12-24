@@ -29,6 +29,19 @@
     return 'MANUAL CHECK REQUIRED';
   }
 
+  // Unsplash+ images need a subscription and have their own license. Unsplash
+  // serves them from plus.unsplash.com, under names that start premium_photo.
+  var UNSPLASH_PLUS = 'Unsplash+ License';
+  var UNSPLASH_PLUS_URL = 'https://help.unsplash.com/en/articles/6604652-what-is-the-unsplash-license';
+  function isUnsplashPlus(imageSrc) {
+    var host = hostOf(imageSrc);
+    return host === 'plus.unsplash.com' || (/(^|\.)unsplash\.com$/.test(host) && /premium_photo/.test(imageSrc));
+  }
+  // An image from the address Unsplash's free photos use.
+  function isUnsplashFree(imageSrc) {
+    return hostOf(imageSrc) === 'images.unsplash.com' && !isUnsplashPlus(imageSrc);
+  }
+
   // Unsplash serves images without an extension in the path but exposes fm= in the query.
   function getExt(url) {
     if (!url) return '.jpg';
@@ -50,11 +63,17 @@
     return '';
   }
 
-  // The license, and where it came from: the stock site's own license by its
-  // address; else what the page states (credit, from readPageCredit); else
-  // MANUAL CHECK REQUIRED.
-  function chooseLicense(url, credit) {
+  // The license, and where it came from: Unsplash+ by the image's address; else
+  // the stock site's own license by the page's address; else what the page states
+  // (credit, from readPageCredit); else MANUAL CHECK REQUIRED. On Unsplash, an
+  // image that isn't clearly a free one is left to the author: plusPage is true
+  // on the page of an Unsplash+ photo.
+  function chooseLicense(url, credit, imageSrc, plusPage) {
+    if (isUnsplashPlus(imageSrc)) return { license: UNSPLASH_PLUS, licenseUrl: UNSPLASH_PLUS_URL, from: 'the image\u2019s address' };
     var bySite = detectLicense(url);
+    if (bySite === 'Unsplash License' && imageSrc && (plusPage || !isUnsplashFree(imageSrc))) {
+      return { license: 'MANUAL CHECK REQUIRED', licenseUrl: '', from: '' };
+    }
     if (bySite !== 'MANUAL CHECK REQUIRED') return { license: bySite, licenseUrl: '', from: 'site' };
     credit = credit || {};
     var name = ccLicenseName(credit.licenseUrl) || ccLicenseName(credit.licenseText) || String(credit.licenseText || '').trim();
@@ -116,7 +135,7 @@
   function largestVersion(shown, offered) {
     if (!shown || !offered) return shown;
     // Unsplash+ previews are watermarked; larger ones are for subscribers.
-    if (hostOf(shown) === 'plus.unsplash.com') return shown;
+    if (isUnsplashPlus(shown)) return shown;
     var original = resolve(offered.original, offered.base);
     if (original && usableFormat(original) && isWikimediaPreview(shown, original)) return original;
 
@@ -151,7 +170,7 @@
     var name = toCamelCase(title) || 'newImage';
     var shown = clickedSrc || page.imageSrc || '';
     var imageSrc = largestVersion(shown, page.offered);
-    var lic = chooseLicense(page.url, page.credit);
+    var lic = chooseLicense(page.url, page.credit, imageSrc, page.plusPage);
     var creator = page.photographer || (page.credit && page.credit.creator) || '';
     var cap = {
       name: name,
@@ -181,6 +200,19 @@
   // the author to check or correct before it is saved.
   function needsReview(capture) {
     return capture.licenseFrom !== 'site';
+  }
+
+  // What the review dialog says above its fields.
+  function reviewNote(capture) {
+    if (capture.license === UNSPLASH_PLUS) {
+      return 'This is an Unsplash+ image. Using it needs an Unsplash+ subscription; the free Unsplash License doesn\u2019t cover it.';
+    }
+    if (capture.licenseFrom) return 'Found in ' + capture.licenseFrom + '. Correct anything that isn\u2019t right.';
+    if (detectLicense(capture.url) === 'Unsplash License') {
+      return 'CreditLine can\u2019t tell whether this image is free or Unsplash+, which needs a subscription. ' +
+        'Type the license if you know it; left as it is, it\u2019s saved as license unknown.';
+    }
+    return 'The page doesn\u2019t state a license. Type it if you know it; left as it is, it\u2019s saved as license unknown.';
   }
 
   // The author's corrections from the review dialog, applied to a capture. A
@@ -221,6 +253,7 @@
     var out = {};
     if (!name || name === 'MANUAL CHECK REQUIRED') return { license: 'unknown' };
     if (SITE_IDS[name]) return { license: SITE_IDS[name] };
+    if (name === UNSPLASH_PLUS) return { license: 'unsplash-plus', licenseUrl: UNSPLASH_PLUS_URL };
     var m = name.match(/^CC (BY(?:-NC)?(?:-SA|-ND)?) (\d+(?:\.\d+)?)$/i) ||
             name.match(/^(CC0) (\d+(?:\.\d+)?)$/i) ||
             name.match(/^(Public Domain Mark) (\d+(?:\.\d+)?)$/i);
@@ -330,8 +363,7 @@
     if (isUnknown(capture)) return '';
     var license = String(capture.license).trim();
     if (license === 'Unsplash License') {
-      var src = capture.imageSrc || '';
-      return hostOf(src) === 'images.unsplash.com' && src.indexOf('premium_photo') === -1 ? LICENSE_PAGES[license] : '';
+      return isUnsplashFree(capture.imageSrc) ? LICENSE_PAGES[license] : '';
     }
     return webLink(capture.licenseUrl) || ccLicenseLink(license) || LICENSE_PAGES[license] || '';
   }
@@ -499,6 +531,7 @@
     ccLicenseName: ccLicenseName,
     chooseLicense: chooseLicense,
     needsReview: needsReview,
+    reviewNote: reviewNote,
     applyReview: applyReview,
     licenseFields: licenseFields,
     isUnknown: isUnknown,

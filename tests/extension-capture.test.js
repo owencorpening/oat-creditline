@@ -303,7 +303,8 @@ describe('capture', () => {
   test('a page that states its license is shown for checking, and saved as found', () =>
     run({}, { page: COMMONS, answer: { photographer: 'Kim Lee', license: 'CC BY-SA 4.0', url: COMMONS.url } })
       .then(({ reviewed, sidecars, toast }) => {
-        expect(reviewed).toEqual({ photographer: 'Kim Lee', license: 'CC BY-SA 4.0', url: COMMONS.url, licenseFrom: 'the Wikimedia Commons license box' });
+        expect(reviewed).toEqual({ photographer: 'Kim Lee', license: 'CC BY-SA 4.0', url: COMMONS.url, licenseFrom: 'the Wikimedia Commons license box',
+          note: 'Found in the Wikimedia Commons license box. Correct anything that isn\u2019t right.' });
         expect(sidecars[0]).toMatchObject({ license: 'cc-by-sa', licenseVersion: '4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', creator: 'Kim Lee', sourceUrl: COMMONS.url });
         expect(toast).toContain('License: CC BY-SA 4.0');
       }));
@@ -416,4 +417,73 @@ describe('capture', () => {
         expect(toastOk).toBe(false);
         expect(toast[0]).toMatch(/No image found/);
       }));
+});
+
+// The page markup below is made up around the image addresses, not copied from
+// Unsplash: docs/unsplash-plus.md says what is still to be confirmed there.
+describe('Unsplash+ images', () => {
+  const PLUS = 'https://plus.unsplash.com/premium_photo-1?w=800';
+  const FREE = 'https://images.unsplash.com/photo-7?w=800';
+  const PHOTO = 'https://unsplash.com/photos/pool-PPP';
+  const GRID_URL = 'https://unsplash.com/s/photos/pool';
+  const photoPage = (main, more = '') => `<html><head><title>Pool</title><meta property="og:image" content="${main}">
+    <meta property="og:title" content="Photo by Ann Lee on Unsplash"></head><body><img src="${main}" width="800" height="600">${more}</body></html>`;
+  const related = `<figure><a href="/photos/other-QQQ"><img src="${FREE}" alt="other" width="200" height="100"></a><a href="/@bo">Bo</a></figure>`;
+  const grid = `<html><head><title>Pools</title></head><body>
+    <figure><a href="/photos/pool-PPP"><img src="${PLUS}" alt="pool"></a><a href="/@ann">Ann Lee</a></figure>${related}</body></html>`;
+  const found = async (html, url, clicked) => IAL.buildCapture(await scrapeIn(html, url, clicked), clicked);
+  const id = cap => IAL.licenseFields(cap).license;
+
+  test.each([
+    ['photo page, right-click', () => found(photoPage(PLUS, related), PHOTO, PLUS)],
+    ['photo page, toolbar button', () => found(photoPage(PLUS, related), PHOTO, '')],
+    ['search grid, right-click', () => found(grid, GRID_URL, PLUS)],
+  ])('%s: unsplash-plus, checked first', async (_, get) => {
+    const cap = await get();
+    expect(cap.imageSrc).toBe(PLUS);
+    expect(id(cap)).toBe('unsplash-plus');
+    expect(IAL.needsReview(cap)).toBe(true);
+    expect(IAL.reviewNote(cap)).toMatch(/needs an Unsplash\+ subscription/);
+  });
+
+  test.each([
+    ['photo page, right-click', () => found(photoPage(FREE), PHOTO, FREE)],
+    ['photo page, toolbar button', () => found(photoPage(FREE), PHOTO, '')],
+    ['search grid, right-click', () => found(grid, GRID_URL, FREE)],
+    ['a free photo among the related ones on an Unsplash+ page', () => found(photoPage(PLUS, related), PHOTO, FREE)],
+  ])('free, %s: unsplash, in one click', async (_, get) => {
+    const cap = await get();
+    expect(id(cap)).toBe('unsplash');
+    expect(IAL.needsReview(cap)).toBe(false);
+  });
+
+  test.each([
+    ['an address free photos don\u2019t use', () => found(photoPage('https://cdn.example/x.jpg'), PHOTO, 'https://cdn.example/x.jpg')],
+    ['another picture on the page of an Unsplash+ photo', () => found(photoPage(PLUS, `<img src="${FREE}">`), PHOTO, FREE)],
+  ])('unclear, %s: asks, and never says free', async (_, get) => {
+    const cap = await get();
+    expect(id(cap)).toBe('unknown');
+    expect(IAL.needsReview(cap)).toBe(true);
+    expect(IAL.reviewNote(cap)).toMatch(/can\u2019t tell whether this image is free or Unsplash\+/);
+  });
+
+  test('premium_photo on the free host is Unsplash+ too, and a look-alike host isn\u2019t', () => {
+    expect(IAL.chooseLicense(PHOTO, null, 'https://images.unsplash.com/premium_photo-1').license).toBe('Unsplash+ License');
+    expect(IAL.chooseLicense('https://a.example/', null, 'https://notunsplash.com/premium_photo-1').license).toBe('MANUAL CHECK REQUIRED');
+  });
+
+  test('saved without a change in the check: the record and the credit name Unsplash+', async () => {
+    const cap = await found(photoPage(PLUS), PHOTO, PLUS);
+    const saved = IAL.applyReview(cap, { photographer: cap.photographer, license: cap.license, url: cap.url });
+    expect(IAL.sidecar(saved, '2.0.0', new Date())).toMatchObject({ license: 'unsplash-plus', licenseUrl: expect.stringContaining('unsplash.com'), creator: 'Ann Lee' });
+    expect(IAL.creditLine(saved, 'words')).toBe('Photo by Ann Lee on Unsplash, Unsplash+ License');
+  });
+
+  test('the dialog shows the note', () => {
+    const start = bgSrc.indexOf('function reviewCredit(');
+    const fn = bgSrc.slice(start, bgSrc.indexOf('\n}\n', start) + 2).replace("mode: 'closed'", "mode: 'open'");
+    const dom = new JSDOM('<body></body>', { url: PHOTO, runScripts: 'outside-only' });
+    dom.window.eval('(' + fn + ')')({ photographer: '', license: 'Unsplash+ License', url: PHOTO, licenseFrom: 'x', note: 'Needs a subscription.' });
+    expect(dom.window.document.getElementById('ial-review').shadowRoot.querySelector('p').textContent).toBe('Needs a subscription.');
+  });
 });

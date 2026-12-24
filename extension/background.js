@@ -47,7 +47,7 @@ function scrapePage(clickedSrc) {
       [img.getAttribute('data-src'), img.currentSrc || img.src,
        (img.getAttribute('srcset') || '').split(',')[0].trim().split(' ')[0]].forEach(function (s) {
         if (!s) return;
-        if (s.indexOf('images.unsplash.com') !== -1 || s.indexOf('images.pexels.com') !== -1) {
+        if (/(images|plus)\.unsplash\.com|images\.pexels\.com/.test(s)) {
           var area = (img.naturalWidth || img.width || 0) * (img.naturalHeight || img.height || 0);
           if (area > bestArea) { bestArea = area; cdnSrc = s; }
         }
@@ -107,6 +107,12 @@ function scrapePage(clickedSrc) {
       if (t === name) return profileUrl(links[i]);
     }
     return '';
+  }
+  // True on the page of an Unsplash+ photo, whose preview image is an Unsplash+ one.
+  function isPlusPage() {
+    var og = document.querySelector('meta[property="og:image"]');
+    return /(^|\.)unsplash\.com$/.test(location.hostname) && !!og &&
+      /plus\.unsplash\.com|premium_photo/.test(og.getAttribute('content') || '');
   }
   function imageShowing(src) {
     return src ? Array.from(document.images).filter(function (i) {
@@ -322,7 +328,7 @@ function scrapePage(clickedSrc) {
   var who = findPhotographer(document);
   return Promise.resolve({
     title: document.title, url: location.href, photographer: who, creatorUrl: profileLinkFor(who), imageSrc: bestImage(),
-    credit: readPageCredit(document), offered: offered
+    credit: readPageCredit(document), offered: offered, plusPage: isPlusPage()
   });
 }
 
@@ -459,9 +465,7 @@ function reviewCredit(found) {
     h.id = 'ial-h';
     h.textContent = 'Check the credit before saving';
     var note = document.createElement('p');
-    note.textContent = found.licenseFrom
-      ? 'Found in ' + found.licenseFrom + '. Correct anything that isn\u2019t right.'
-      : 'The page doesn\u2019t state a license. Type it if you know it; left as it is, it\u2019s saved as license unknown.';
+    note.textContent = found.note;
     box.appendChild(h);
     box.appendChild(note);
     var inputs = {};
@@ -509,7 +513,7 @@ function reviewCredit(found) {
 function review(tabId, cap) {
   if (!IAL.needsReview(cap)) return Promise.resolve(cap);
   var found = { photographer: cap.photographer, license: cap.license === 'MANUAL CHECK REQUIRED' ? '' : cap.license,
-    url: cap.url, licenseFrom: cap.licenseFrom };
+    url: cap.url, licenseFrom: cap.licenseFrom, note: IAL.reviewNote(cap) };
   return chrome.scripting.executeScript({ target: { tabId: tabId }, func: reviewCredit, args: [found] })
     .then(function (results) {
       var edited = results && results[0] ? results[0].result : undefined;
