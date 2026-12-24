@@ -53,7 +53,7 @@ With Draftsman
 The records are in the format Draftsman, a separate tool for preparing articles, reads from an image folder. You can also open them in any text editor and use CreditLine on its own.
 
 Good to know
-- A right-click saves the copy the page is showing, which on a search grid can be smaller than the original.
+- A right-click saves the largest version the page offers of that image, which on a search grid can still be smaller than the original.
 - Page details can be missing or wrong. Check the license before you publish.
 - Chrome doesn't let extensions read some pages, such as its own settings pages.
 

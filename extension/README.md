@@ -3,6 +3,7 @@
 Right-click an image to save it, with a `.json` record of its source, photographer and license, into a folder inside your Downloads (`CreditLine` by default). Nothing is sent anywhere. The main [README](../README.md) describes the files and how Draftsman reads them.
 
 - **Right-click any image → Log this image**, or click the toolbar button to save the page's main image
+- A right-click saves the largest version the page offers of that image, or the original on a Wikimedia Commons file page; if in doubt, or if that download fails, the copy shown
 - Reads the license a page states (Wikimedia Commons, Flickr, schema.org, `rel="license"`, Dublin Core) and shows it, with the creator and source page, for you to check or correct before saving; on Unsplash, Pexels and Pixabay it uses the site's license without asking
 - Saves through Chrome's download manager, so CORS can't block it; the record is saved only once Chrome has taken the image
 - One setting, the folder, in the options page

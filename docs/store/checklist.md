@@ -37,6 +37,10 @@ other copy of CreditLine first.
 - [ ] On a Wikimedia Commons file page, right-click the image → **Log this
       image**. The "Check the credit before saving" form shows the creator and
       license. **Cancel** saves nothing; doing it again with **Save** saves both.
+      The saved image is the original: its size matches the one on the page.
+- [ ] On an Unsplash, a Pexels and a Pixabay search grid, right-click a photo →
+      **Log this image**. The saved image is the photo you clicked, and larger
+      than its preview.
 - [ ] On a page that states no license, save without typing one. The record says
       `"license": "unknown"`.
 
