@@ -32,4 +32,4 @@ No host permissions: it reaches no website of its own.
 
 ## Releases
 
-Pushing a tag like `v2.0.0` (matching `manifest.json`) runs the release workflow, which tests, builds the zip and attaches it to a GitHub release. Uploading to the Chrome Web Store is a manual step in the developer dashboard.
+See [Releasing](../README.md#releasing). Pushing a tag like `v2.0.0` (matching `manifest.json`) runs the release workflow, which tests, builds the zip and attaches it to a GitHub release. Uploading to the Chrome Web Store is a manual step in the developer dashboard.
