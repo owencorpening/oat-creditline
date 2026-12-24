@@ -1,6 +1,6 @@
 # Privacy policy — CreditLine
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026
 
 CreditLine, formerly Image Attribution Logger, is a free Chrome extension by Owen Corpening, published as part of Owen's Applied Thinking.
 
@@ -12,13 +12,18 @@ On a search or collection grid where a photo's card shows no credit, it reads th
 
 ## Where that goes
 
-Only to your own Downloads folder: the image, and a small `.json` file beside it recording where it came from, in a folder inside Downloads (`CreditLine` unless you choose another).
+Only to your own Downloads folder: the image, and a small `.json` file beside it recording where it came from, in a folder inside Downloads (`CreditLine` unless you choose another, with a folder inside it for the current article if you name one).
 
 Nothing is sent to the author or to any other server. CreditLine has no server, and there is no analytics, tracking or advertising.
 
 ## What is stored
 
-The extension keeps two settings, the name of that folder and the format of copied credits, in Chrome's local extension storage on your computer. Uninstalling the extension removes them. The files it saved stay in your Downloads folder until you delete them.
+The extension keeps these in Chrome's local extension storage on your computer, and sends them nowhere:
+
+- its settings: the name of that folder, the current article's name and the format of copied credits
+- the credits list: for each image you saved, its article, file name, title, creator, license, page address, image address and the date
+
+You can delete a row, an article's rows or the whole list on the credits page. Uninstalling the extension removes the list and the settings. The files it saved stay in your Downloads folder until you delete them. A CSV you export is an ordinary file in your downloads.
 
 **Copy credit** puts the credit on your clipboard when you press it. CreditLine never reads your clipboard.
 

@@ -9,6 +9,7 @@ CreditLine no longer uses a Google Sheet. Each capture is saved to a folder insi
 - When the license is unknown, the toast says so: Draftsman asks you before using that image.
 - A right-click saves the largest version the page offers of that image, not the preview you clicked, and on a Wikimedia Commons file page the original file. If the larger file can't be downloaded, the copy on the page is saved and the toast says so.
 - After a save, **Copy credit** copies a ready-made credit with its links: "Photo by NAME on Unsplash" (or Pexels, Pixabay), or the title, creator and license elsewhere. Rich text by default; HTML, Markdown and plain text in the options.
+- **Credits list:** name the article you're working on, and captures go to its own subfolder. The credits page (right-click the toolbar button) lists what you saved for each article, marks unknown licenses, and exports a CSV. The list stays in this browser.
 - The photographer now comes only from the page: the Unsplash and Pexels lookups were part of the web app.
 - Your existing Sheet stays in your Drive with its rows; CreditLine just stops writing to it.
 - The bookmarklet is retired, with the Apps Script code, the Sheet template and the author's own image watcher (which moved to his tools).

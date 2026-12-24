@@ -45,6 +45,7 @@ What it does
 - When no license is found and you don't enter one, it records the license as "unknown" instead of guessing.
 - On a search grid, it records the photo you clicked, not the search page.
 - The toolbar button saves the page's main image.
+- A credits list shows what you saved for each article, marks unknown licenses, and exports to a CSV file. It is stored only in this browser.
 
 Getting started
 There is nothing to set up. Files go to Downloads/CreditLine; you can choose another folder inside Downloads in the options.
@@ -93,13 +94,13 @@ optional permissions or content scripts.
 `contextMenus`
 
 ```text
-Adds the right-click items that start a save: "Log this image" on an image and "Log this page's image" elsewhere on a page.
+Adds the right-click items that start a save: "Log this image" on an image and "Log this page's image" elsewhere on a page. Also adds an item to the toolbar button's own menu that opens the credits list.
 ```
 
 `storage`
 
 ```text
-Keeps the extension's one setting, the name of the folder inside Downloads, in chrome.storage.local on the user's computer.
+Keeps the extension's settings (the folder inside Downloads, the current article's name and the format of a copied credit) and the user's credits list in chrome.storage.local on the user's computer. The list holds the title, creator, license, page address, image address, file name and date of each image the user saved. The user can delete any of it.
 ```
 
 `activeTab`
@@ -135,8 +136,8 @@ web page as handling. The dashboard's labels may differ slightly from these.
 
 | Data type | Tick? | Why |
 | --- | --- | --- |
-| Website content | **Yes** | It reads the page's title, creator, license and image, and saves them |
-| Web history | **Yes** | Each record holds the page's address, title and the time of the save. The FAQ counts the addresses a user visits as web browsing activity. This is the cautious reading: only pages the user saves from are recorded |
+| Website content | **Yes** | It reads the page's title, creator, license and image, and saves them to files and to the credits list in this browser |
+| Web history | **Yes** | Each record, and each row of the credits list, holds the page's address, title and the time of the save. The FAQ counts the addresses a user visits as web browsing activity. This is the cautious reading: only pages the user saves from are recorded |
 | Personally identifiable information | No | It asks for nothing about the user. A photographer's name comes from the public page and is covered by website content |
 | Health, financial, authentication, personal communications, location | No | Never read as such; there is no sign-in or form for them |
 | User activity | No | No click, scroll or keystroke logging. The only input is the credit form, saved in the user's own file |
@@ -166,4 +167,5 @@ https://github.com/owencorpening/oat-creditline/blob/master/PRIVACY.md
 | Toolbar button saves the main image | `chrome.action.onClicked`, `bestImage` in `background.js` |
 | Folder inside Downloads | `cleanFolder` in `capture.js`; `options.js` |
 | No server or analytics | No host permissions; the only `fetch` is the same-site one above, and the image goes through `chrome.downloads` |
+| The credits list, kept only in this browser | `addToList` in `background.js`; `creditRow`, `toCsv` in `capture.js`; `credits.js` |
 | Draftsman's format | The `sidecar` comment in `capture.js`, and the README's "With Draftsman" |

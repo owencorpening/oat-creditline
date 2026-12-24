@@ -105,7 +105,7 @@ describe('capture', () => {
   const UNSPLASH_PAGE = { title: 'Blue wave', url: 'https://unsplash.com/photos/x', photographer: 'Ann', creatorUrl: 'https://unsplash.com/@ann', imageSrc: IMG };
   // failUrl: Chrome refuses that one address. items: what chrome.downloads.search
   // says about an address once it has been fetched.
-  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG, failUrl = '', items = {} } = {}) {
+  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG, failUrl = '', items = {}, failList = false } = {}) {
     const downloads = [];
     const sidecars = [];
     const removed = [];
@@ -124,7 +124,10 @@ describe('capture', () => {
         runtime: { onInstalled: { addListener() {} }, getManifest: () => ({ version: '2.0.0' }) },
         contextMenus: { onClicked: { addListener() {} }, create() {} },
         action: { onClicked: { addListener() {} }, setBadgeBackgroundColor() {}, setBadgeText() {}, setTitle() {} },
-        storage: { local: { get: defaults => Promise.resolve({ ...defaults, ...stored }) } },
+        storage: { local: { 
+          get: defaults => Promise.resolve({ ...defaults, ...stored }),
+          set: o => (failList ? Promise.reject(new Error('QUOTA_BYTES')) : Promise.resolve(Object.assign(stored, o))),
+        } },
         scripting: { executeScript: o => {
           if (o.func === sandbox.scrapePage) return Promise.resolve([{ result: page }]);
           if (o.func === sandbox.reviewCredit) { reviewed = o.args[0]; return Promise.resolve([{ result: answer }]); }
@@ -151,7 +154,7 @@ describe('capture', () => {
     vm.runInContext(bgSrc, sandbox);
     sandbox.capture({ id: 1, title: 'Blue wave', url: 'https://unsplash.com/photos/x' }, clicked);
     return new Promise(r => setTimeout(r, 50)).then(() => ({
-      files: downloads.map(d => d.filename), downloads, toast, toastOk, sidecars, reviewed, fetched, removed, credit,
+      files: downloads.map(d => d.filename), downloads, toast, toastOk, sidecars, reviewed, fetched, removed, credit, rows: IAL.rowsFrom(stored),
     }));
   }
   const HASH = require('crypto').createHash('sha256').update(IMG).digest('hex').slice(0, 6);
@@ -186,6 +189,45 @@ describe('capture', () => {
     run({ folder: '../elsewhere' }).then(({ files }) => {
       expect(files[0]).toMatch(/^CreditLine\//);
     }));
+
+  test('with an article, both files go to its subfolder and the list gets a row', () =>
+    run({ article: 'Water Part XI' }).then(({ files, toast, rows }) => {
+      expect(files).toEqual([`CreditLine/Water Part XI/blueWave-${HASH}.jpg`, `CreditLine/Water Part XI/blueWave-${HASH}.json`]);
+      expect(toast.slice(0, 2)).toEqual(['✓ Saved to Downloads/CreditLine/Water Part XI', `File: blueWave-${HASH}.jpg`]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ article: 'Water Part XI', file: `blueWave-${HASH}.jpg`, title: 'Blue wave', creator: 'Ann',
+        license: 'Unsplash License', sourceUrl: 'https://unsplash.com/photos/x' });
+    }));
+
+  test('a stored article that tries to climb out stays inside the folder', () =>
+    run({ article: '../../elsewhere' }).then(({ files }) => {
+      expect(files[0]).toBe(`CreditLine/elsewhere/blueWave-${HASH}.jpg`);
+    }));
+
+  test('the same image twice in an article is one row; in another article it is another', async () => {
+    const stored = { article: 'One' };
+    await run(stored);
+    const first = (await run(stored, { page: { ...UNSPLASH_PAGE, photographer: 'Ann Lee' } })).rows;
+    expect(first).toHaveLength(1);
+    expect(first[0].creator).toBe('Ann Lee');
+    stored.article = 'Two';
+    expect((await run(stored)).rows.map(r => r.article).sort()).toEqual(['One', 'Two']);
+  });
+
+  test('two saves at the same moment both get their row', async () => {
+    const stored = {};
+    const other = 'https://images.unsplash.com/photo-9';
+    await Promise.all([run(stored), run(stored, { clicked: other })]);
+    expect(IAL.rowsFrom(stored).map(r => r.imageUrl).sort()).toEqual([IMG, other].sort());
+  });
+
+  test('nothing saved, nothing listed; a list that can\'t be written is said, and the files stay', async () => {
+    expect((await run({}, { failImage: true })).rows).toEqual([]);
+    const full = await run({}, { failList: true });
+    expect(full.files).toHaveLength(2);
+    expect(full.toastOk).toBe(true);
+    expect(full.toast.at(-1)).toMatch(/couldn’t be added to your credits list/);
+  });
 
   test('a stock site\'s license is saved without asking', () =>
     run().then(({ reviewed }) => {

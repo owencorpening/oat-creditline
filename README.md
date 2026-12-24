@@ -64,6 +64,17 @@ That's all: there's nothing to set up. Once it's on the Chrome Web Store, instal
 
 To save somewhere else inside Downloads, open the extension's options (right-click its toolbar icon → **Options**) and change **Folder inside Downloads**. Chrome only lets an extension save inside your Downloads folder.
 
+### A credits list for each article
+
+Right-click the toolbar button → **Credits list and current article** (also linked from the options).
+
+- **Current article:** name the one you're working on, and new captures go to a folder with that name, such as `Downloads/CreditLine/Water Part XI/`. The name is cleaned to letters, numbers, spaces, `-`, `_` and `.`. With no article, files go where they always did.
+- **The list** shows every capture by article, with its creator, license, source and date. Unknown licenses are marked, and you can show only those. Saving the same image again in an article updates its row.
+- **Export CSV** saves one article or everything, for LibreOffice, Google Sheets or Excel. A cell that starts with `=`, `+`, `-` or `@` gets an apostrophe in front, so it can't run as a formula.
+- **Deleting** a row or the whole list never touches your saved files.
+
+Only captures made with this version are listed; earlier files aren't read.
+
 ### Copying the credit
 
 **Copy credit** gives you, with links:
@@ -101,22 +112,22 @@ You can edit a record by hand, for example to set the license to `own`, `cc0` or
 
 ### With Draftsman
 
-Draftsman's local image folder reads these files as they are. When it asks where your images are, answer `~/Downloads/CreditLine`. It places an image with its credit, and one whose license is `unknown` only after you say yes to that image.
+Draftsman's local image folder reads these files as they are. When it asks where your images are, answer `~/Downloads/CreditLine`. It places an image with its credit, and one whose license is `unknown` only after you say yes to that image. It also looks in subfolders, two levels deep, so it finds captures saved for an article.
 
 ## Security and privacy
 
 - CreditLine asks for no access to any website: it reads the tab you click in (`activeTab`), and nothing else
-- It has no server and sends nothing; its two settings, the folder name and the credit's format, stay in this browser. **Copy credit** writes to your clipboard and never reads it
+- It has no server and sends nothing; its settings (the folder, the current article and the credit's format) and the credits list stay in this browser. **Copy credit** writes to your clipboard and never reads it
 - Treat the saved `.json` files like any download: they hold the addresses of the pages you saved images from
 
 ## Permissions and why
 
 | Permission | Used for |
 | --- | --- |
-| `contextMenus` | The "Log this image" menu items |
+| `contextMenus` | The "Log this image" menu items, and the credits list on the toolbar button's menu |
 | `activeTab`, `scripting` | Reading the title, photographer, license and image address of the tab you clicked in, and showing the check and the result there |
 | `downloads` | Saving the image and its `.json` |
-| `storage` | Keeping your folder name and credit format in this browser |
+| `storage` | Keeping your settings and the credits list in this browser |
 
 ## Alternatives
 
