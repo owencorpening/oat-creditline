@@ -88,16 +88,42 @@ function scrapePage(clickedSrc) {
     }
     return '';
   }
+  function imageShowing(src) {
+    return src ? Array.from(document.images).filter(function (i) {
+      return i.currentSrc === src || i.src === src;
+    })[0] : null;
+  }
+  // The other sizes the page gives for the clicked image: its own srcset, the
+  // sources of its own <picture>, and on a Wikimedia Commons file page the
+  // original file. largestVersion in capture.js chooses.
+  function offeredVersions(src) {
+    var img = imageShowing(src);
+    var sets = [];
+    if (img) {
+      var pic = img.parentElement;
+      if (pic && pic.tagName === 'PICTURE') {
+        Array.from(pic.children).forEach(function (s) {
+          if (s.tagName === 'SOURCE') {
+            sets.push({ srcset: s.getAttribute('srcset') || '', media: s.getAttribute('media') || '', type: s.getAttribute('type') || '' });
+          }
+        });
+      }
+      sets.push({ srcset: img.getAttribute('srcset') || '', img: true });
+    }
+    var original = '';
+    if (/^commons\.(m\.)?wikimedia\.org$/.test(location.hostname)) {
+      var link = document.querySelector('.fullMedia a.internal') || document.querySelector('#file > a[href]');
+      original = link ? link.href : '';
+    }
+    return { base: document.baseURI, src: img ? img.getAttribute('src') || '' : '', sets: sets, original: original };
+  }
   // A right-clicked image that links to its own photo page (a search or
   // collection grid) describes that photo, not the page around it: its alt
   // text is the name, the link is the source, and the credit is the author
   // link inside the same card. Never borrow the first credit on the page,
   // which belongs to another photo.
   function gridCard(src) {
-    if (!src) return null;
-    var img = Array.from(document.images).filter(function (i) {
-      return i.currentSrc === src || i.src === src;
-    })[0];
+    var img = imageShowing(src);
     var link = img && img.closest('a[href*="/photos/"], a[href*="/photo/"]');
     if (!link || link.href.split(/[?#]/)[0] === location.href.split(/[?#]/)[0]) return null;
     var photoLinks = function (el) {
@@ -266,7 +292,9 @@ function scrapePage(clickedSrc) {
     }
     return { licenseUrl: '', licenseText: '', creator: creatorMeta, how: '' };
   }
+  var offered = offeredVersions(clickedSrc);
   var card = gridCard(clickedSrc);
+  if (card) card.offered = offered;
   if (card && !card.photographer) {
     return creditFromPhotoPage(card.url).then(function (name) { card.photographer = name; return card; });
   }
@@ -274,7 +302,7 @@ function scrapePage(clickedSrc) {
   var who = findPhotographer(document);
   return Promise.resolve({
     title: document.title, url: location.href, photographer: who, creatorUrl: profileLinkFor(who), imageSrc: bestImage(),
-    credit: readPageCredit(document)
+    credit: readPageCredit(document), offered: offered
   });
 }
 
@@ -426,12 +454,11 @@ function capture(tab, clickedSrc) {
           notify(tab.id, ['\u2717 No image found on this page, so nothing was saved.'], false);
           return;
         }
-        return IAL.shortHash(cap.imageSrc).then(function (hash) {
-          var files = IAL.filesFor(cap, folder, hash);
-          return saveFiles(cap, files).then(function (err) {
-            if (err) notify(tab.id, ['\u2717 ' + err], false);
-            else notify(tab.id, savedLines(folder, files, cap), true);
-          });
+        if (!cap.shownSrc) return save(tab.id, cap, folder, saveImage, []);
+        chrome.action.setBadgeText({ text: '\u2026', tabId: tab.id }); // a large file can take a while
+        return save(tab.id, cap, folder, saveLargerImage, []).then(function (saved) {
+          return saved || save(tab.id, IAL.shownCopy(cap), folder, saveImage,
+            ['The larger version couldn\u2019t be downloaded, so this is the size on the page']);
         });
       });
   }).catch(function (err) {
@@ -439,17 +466,79 @@ function capture(tab, clickedSrc) {
   });
 }
 
+// Saves one capture and shows the result. Resolves to false, with nothing
+// shown, only when saveLargerImage couldn't get the file.
+function save(tabId, cap, folder, getImage, extraLines) {
+  return IAL.shortHash(cap.imageSrc).then(function (hash) {
+    var files = IAL.filesFor(cap, folder, hash);
+    return saveFiles(cap, files, getImage).then(function (err) {
+      if (err === null) return false;
+      if (err) notify(tabId, ['\u2717 ' + err], false);
+      else notify(tabId, savedLines(folder, files, cap).concat(extraLines), true);
+      return true;
+    });
+  });
+}
+
+var OVERWRITE = { conflictAction: 'overwrite', saveAs: false };
+
+// Hands the image to Chrome. Resolves to an error message, or ''.
+function saveImage(url, filename) {
+  return chrome.downloads.download(Object.assign({ url: url, filename: filename }, OVERWRITE))
+    .then(function () { return ''; }, function (e) { return 'Chrome couldn\u2019t save the image (' + e.message + ').'; });
+}
+
+// The same for a larger version, but waits for the whole file and checks that
+// it is an image. Resolves to '', or to null when it isn't usable; whatever
+// arrived is then removed, so the shown copy can be saved instead.
+// Cancelled in Chrome's own save dialog: that's an answer, so nothing else is tried.
+var CANCELED = 'Chrome couldn\u2019t save the image (cancelled).';
+var LARGER_TIMEOUT_MS = 120000;
+function saveLargerImage(url, filename) {
+  return chrome.downloads.download(Object.assign({ url: url, filename: filename }, OVERWRITE)).then(function (id) {
+    return finished(id).then(function (item) {
+      if (item && item.state === 'complete' && item.fileSize !== 0 && /^(image\/.*|application\/octet-stream|)$/i.test(item.mime || '')) return '';
+      if (item && item.error === 'USER_CANCELED') return CANCELED;
+      var quiet = function () { /* already gone */ };
+      return (item && item.state === 'complete' ? chrome.downloads.removeFile(id) : chrome.downloads.cancel(id)).catch(quiet)
+        .then(function () { return chrome.downloads.erase({ id: id }); }).catch(quiet)
+        .then(function () { return null; });
+    });
+  }, function (e) { return /USER_CANCELED/.test(e.message) ? CANCELED : null; });
+}
+
+// The download once it is complete or interrupted, or as it is after two minutes.
+function finished(id) {
+  return new Promise(function (resolve) {
+    var timer = setTimeout(done, LARGER_TIMEOUT_MS);
+    function look() {
+      return chrome.downloads.search({ id: id }).then(function (items) { return items[0]; }, function () { return undefined; });
+    }
+    function done() {
+      clearTimeout(timer);
+      chrome.downloads.onChanged.removeListener(changed);
+      look().then(resolve);
+    }
+    function changed(delta) {
+      if (delta.id === id && delta.state && delta.state.current !== 'in_progress') done();
+    }
+    chrome.downloads.onChanged.addListener(changed);
+    // It may have finished before anyone was listening.
+    look().then(function (item) { if (!item || item.state !== 'in_progress') done(); });
+  });
+}
+
 // The image first, then its sidecar: a sidecar is saved only for an image
 // Chrome took. Same image again: both are replaced, not copied as "(1)".
-// Resolves to an error message, or '' when both were saved.
-function saveFiles(cap, files) {
+// Resolves to an error message, '' when both were saved, or null when
+// getImage gave up on a larger version.
+function saveFiles(cap, files, getImage) {
   var version = chrome.runtime.getManifest().version;
   var json = JSON.stringify(IAL.sidecar(cap, version, new Date()), null, 2) + '\n';
   var data = 'data:application/json;base64,' + btoa(unescape(encodeURIComponent(json)));
-  var opts = { conflictAction: 'overwrite', saveAs: false };
-  return chrome.downloads.download(Object.assign({ url: cap.imageSrc, filename: files.image }, opts))
-    .then(function () {
-      return chrome.downloads.download(Object.assign({ url: data, filename: files.sidecar }, opts))
-        .then(function () { return ''; }, function (e) { return 'The image was saved, but its .json wasn\u2019t (' + e.message + ').'; });
-    }, function (e) { return 'Chrome couldn\u2019t save the image (' + e.message + ').'; });
+  return getImage(cap.imageSrc, files.image).then(function (err) {
+    if (err !== '') return err;
+    return chrome.downloads.download(Object.assign({ url: data, filename: files.sidecar }, OVERWRITE))
+      .then(function () { return ''; }, function (e) { return 'The image was saved, but its .json wasn\u2019t (' + e.message + ').'; });
+  });
 }

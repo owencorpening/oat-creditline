@@ -63,15 +63,97 @@
     return { license: 'MANUAL CHECK REQUIRED', licenseUrl: '', from: '' };
   }
 
+  // The entries of a srcset, as [{ url, kind: 'w' or 'x', size }]. Addresses can
+  // hold commas (auto=compress,format), so an address ends at a space.
+  function parseSrcset(srcset) {
+    var out = [], rest = String(srcset || ''), m;
+    while ((m = rest.match(/^[\s,]*([^\s,]\S*)([\s\S]*)$/))) {
+      var url = m[1], size = '';
+      rest = m[2];
+      if (/,$/.test(url)) url = url.replace(/,+$/, '');
+      else {
+        var end = rest.indexOf(',');
+        size = (end === -1 ? rest : rest.slice(0, end)).trim();
+        rest = end === -1 ? '' : rest.slice(end + 1);
+      }
+      var d = size === '' ? ['', '1', 'x'] : size.match(/^(\d+(?:\.\d+)?)(w|x)(?:\s+\d+h)?$/);
+      if (d) out.push({ url: url, kind: d[2], size: parseFloat(d[1]) });
+    }
+    return out;
+  }
+
+  function resolve(url, base) {
+    try {
+      var u = new URL(url, base);
+      return /^https?:$/.test(u.protocol) ? u.href : '';
+    } catch (e) { return ''; }
+  }
+
+  // Formats CreditLine names correctly. Others (AVIF, TIFF, SVG) aren't switched to.
+  function usableFormat(url, type) {
+    if (type && !/^image\/(jpe?g|png|webp|gif)$/i.test(type)) return false;
+    return !/\.(avif|heic|jxl|svg|tiff?|pdf|djvu|webm|og[gv]|stl|xcf)$/i.test(url.split(/[?#]/)[0]);
+  }
+
+  // True when a Wikimedia address is a preview of this original: the preview's
+  // path is .../thumb/3/3f/Name.jpg/960px-Name.jpg, the original's .../3/3f/Name.jpg.
+  function isWikimediaPreview(shown, original) {
+    try {
+      var s = new URL(shown), o = new URL(original);
+      if (!/\.wikimedia\.org$/.test(s.hostname) || !/\.wikimedia\.org$/.test(o.hostname)) return false;
+      return s.pathname.indexOf('/thumb/') !== -1 &&
+        decodeURIComponent(s.pathname).replace('/thumb/', '/').replace(/\/[^\/]+$/, '') === decodeURIComponent(o.pathname);
+    } catch (e) { return false; }
+  }
+
+  // The largest version the page offers of the image it is showing, or the shown
+  // address itself. offered is what scrapePage found on that one image:
+  //   base: the page's address; src: the img's src;
+  //   sets: [{ srcset, media, type, img }], its <picture> sources and its own srcset;
+  //   original: on a Commons file page, the original file it links to.
+  // Every answer is an address the page gave. When the shown copy isn't in the
+  // lists there is no telling how they relate, so it stays.
+  function largestVersion(shown, offered) {
+    if (!shown || !offered) return shown;
+    // Unsplash+ previews are watermarked; larger ones are for subscribers.
+    if (hostOf(shown) === 'plus.unsplash.com') return shown;
+    var original = resolve(offered.original, offered.base);
+    if (original && usableFormat(original) && isWikimediaPreview(shown, original)) return original;
+
+    var sets = (offered.sets || []).map(function (s) {
+      var list = parseSrcset(s.srcset).map(function (c) { return { url: resolve(c.url, offered.base), kind: c.kind, size: c.size }; });
+      // With densities, the img's src is the 1x version.
+      if (s.img && offered.src && !list.some(function (c) { return c.kind === 'w'; })) {
+        list.push({ url: resolve(offered.src, offered.base), kind: 'x', size: 1 });
+      }
+      return { list: list.filter(function (c) { return c.url; }), media: s.media || '', type: s.type || '' };
+    });
+    var here = null, media = '';
+    sets.forEach(function (s) {
+      s.list.forEach(function (c) { if (!here && c.url === shown) { here = c; media = s.media; } });
+    });
+    if (!here) return shown;
+    var best = here;
+    sets.forEach(function (s) {
+      // A <source> for another screen can be a different crop, or another picture.
+      if (s.media !== media) return;
+      s.list.forEach(function (c) {
+        if (c.kind === here.kind && c.size > best.size && usableFormat(c.url, s.type)) best = c;
+      });
+    });
+    return best.url;
+  }
+
   // Turns what was scraped from the page (plus a right-clicked image, if any)
   // into a capture: what the review dialog shows and the sidecar is made from.
   function buildCapture(page, clickedSrc) {
     var title = String(page.title || '').replace(/\s+/g, ' ').trim();
     var name = toCamelCase(title) || 'newImage';
-    var imageSrc = clickedSrc || page.imageSrc || '';
+    var shown = clickedSrc || page.imageSrc || '';
+    var imageSrc = largestVersion(shown, page.offered);
     var lic = chooseLicense(page.url, page.credit);
     var creator = page.photographer || (page.credit && page.credit.creator) || '';
-    return {
+    var cap = {
       name: name,
       title: title,
       url: page.url,
@@ -82,6 +164,17 @@
       licenseFrom: lic.from,
       imageSrc: imageSrc
     };
+    // Saved instead if the larger version can't be downloaded.
+    if (imageSrc !== shown) cap.shownSrc = shown;
+    return cap;
+  }
+
+  // The same capture with the copy the page was showing.
+  function shownCopy(capture) {
+    var out = {};
+    Object.keys(capture).forEach(function (k) { if (k !== 'shownSrc') out[k] = capture[k]; });
+    out.imageSrc = capture.shownSrc;
+    return out;
   }
 
   // Only a stock site's license is known for certain; anything else is shown to
@@ -206,7 +299,10 @@
     toCamelCase: toCamelCase,
     detectLicense: detectLicense,
     getExt: getExt,
+    parseSrcset: parseSrcset,
+    largestVersion: largestVersion,
     buildCapture: buildCapture,
+    shownCopy: shownCopy,
     ccLicenseName: ccLicenseName,
     chooseLicense: chooseLicense,
     needsReview: needsReview,

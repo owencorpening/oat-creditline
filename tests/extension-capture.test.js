@@ -103,14 +103,19 @@ describe('capture', () => {
   // page: what scrapePage finds; answer: what the review dialog resolves to (null = cancel).
   // failImage: chrome.downloads refuses the image.
   const UNSPLASH_PAGE = { title: 'Blue wave', url: 'https://unsplash.com/photos/x', photographer: 'Ann', creatorUrl: 'https://unsplash.com/@ann', imageSrc: IMG };
-  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG } = {}) {
+  // failUrl: Chrome refuses that one address. items: what chrome.downloads.search
+  // says about an address once it has been fetched.
+  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG, failUrl = '', items = {} } = {}) {
     const downloads = [];
     const sidecars = [];
+    const removed = [];
+    const ids = [];
     let toast = null;
     let toastOk = null;
     let reviewed = null;
     let fetched = 0;
     const sandbox = {
+      setTimeout, clearTimeout, URL,
       btoa, unescape, encodeURIComponent, Promise, console, TextEncoder, Uint8Array, Array,
       crypto: require('crypto').webcrypto,
       fetch: () => { fetched++; return Promise.reject(new Error('no network')); },
@@ -127,10 +132,16 @@ describe('capture', () => {
         } },
         downloads: { download: o => {
           if (failImage && !o.url.startsWith('data:')) return Promise.reject(new Error('Invalid URL'));
+          if (o.url === failUrl) return Promise.reject(new Error('SERVER_FORBIDDEN'));
           downloads.push(o);
           if (o.filename.endsWith('.json')) sidecars.push(JSON.parse(Buffer.from(o.url.split(',')[1], 'base64').toString('utf8')));
-          return Promise.resolve(1);
-        } },
+          return Promise.resolve(ids.push(o.url));
+        },
+        onChanged: { addListener() {}, removeListener() {} },
+        search: ({ id }) => Promise.resolve([{ id, state: 'complete', mime: 'image/jpeg', fileSize: 9, ...items[ids[id - 1]] }]),
+        removeFile: id => { removed.push(ids[id - 1]); return Promise.resolve(); },
+        cancel: id => { removed.push(ids[id - 1]); return Promise.resolve(); },
+        erase: () => Promise.resolve([]) },
       },
     };
     sandbox.self = sandbox;
@@ -139,7 +150,7 @@ describe('capture', () => {
     vm.runInContext(bgSrc, sandbox);
     sandbox.capture({ id: 1, title: 'Blue wave', url: 'https://unsplash.com/photos/x' }, clicked);
     return new Promise(r => setTimeout(r, 50)).then(() => ({
-      files: downloads.map(d => d.filename), downloads, toast, toastOk, sidecars, reviewed, fetched,
+      files: downloads.map(d => d.filename), downloads, toast, toastOk, sidecars, reviewed, fetched, removed,
     }));
   }
   const HASH = require('crypto').createHash('sha256').update(IMG).digest('hex').slice(0, 6);
@@ -224,6 +235,51 @@ describe('capture', () => {
       expect(toastOk).toBe(false);
       expect(toast[0]).toMatch(/^✗ Chrome couldn’t save the image \(Invalid URL\)/);
     }));
+
+  describe('a larger version on the page', () => {
+    const BIG = 'https://images.unsplash.com/photo-1?w=2400';
+    const page = { ...UNSPLASH_PAGE, offered: { base: UNSPLASH_PAGE.url, src: IMG, sets: [{ srcset: `${IMG} 800w, ${BIG} 2400w`, img: true }] } };
+    const bigHash = require('crypto').createHash('sha256').update(BIG).digest('hex').slice(0, 6);
+
+    test('is what gets saved, and imageUrl and the file names are its own', () =>
+      run({}, { page }).then(({ files, downloads, sidecars, toast }) => {
+        expect(downloads[0].url).toBe(BIG);
+        expect(files).toEqual([`CreditLine/blueWave-${bigHash}.jpg`, `CreditLine/blueWave-${bigHash}.json`]);
+        expect(sidecars[0].imageUrl).toBe(BIG);
+        expect(sidecars[0]).not.toHaveProperty('shownSrc');
+        expect(toast).toHaveLength(4);
+      }));
+
+    test('saved again from another size, it replaces the same files', () =>
+      Promise.all([run({}, { page }), run({}, { page: { ...page, offered: { ...page.offered, sets: [{ srcset: `https://images.unsplash.com/photo-1?w=400 400w, ${BIG} 2400w`, img: true }] } }, clicked: 'https://images.unsplash.com/photo-1?w=400' })])
+        .then(([a, b]) => expect(a.files).toEqual(b.files)));
+
+    test.each([
+      ['Chrome refuses it', { failUrl: BIG }, []],
+      ['it breaks off', { items: { [BIG]: { state: 'interrupted' } } }, [BIG]],
+      ['a web page comes back instead (a login page)', { items: { [BIG]: { mime: 'text/html' } } }, [BIG]],
+      ['it is empty', { items: { [BIG]: { fileSize: 0 } } }, [BIG]],
+    ])('if %s, the shown copy is saved', (_, options, gone) =>
+      run({}, { page, ...options }).then(({ downloads, sidecars, toast, toastOk, removed }) => {
+        const kept = downloads.filter(d => !gone.includes(d.url));
+        expect(kept.map(d => d.filename)).toEqual([`CreditLine/blueWave-${HASH}.jpg`, `CreditLine/blueWave-${HASH}.json`]);
+        expect(kept[0].url).toBe(IMG);
+        expect(sidecars).toHaveLength(1);
+        expect(sidecars[0].imageUrl).toBe(IMG);
+        expect(removed).toEqual(gone);
+        expect(toastOk).toBe(true);
+        expect(toast[toast.length - 1]).toMatch(/larger version couldn’t be downloaded/);
+      }));
+  });
+
+  test('cancelled in Chrome\'s own save dialog: the shown copy isn\'t tried', () => {
+    const big = 'https://images.unsplash.com/photo-1?w=2400';
+    return run({}, { page: { ...UNSPLASH_PAGE, offered: { base: UNSPLASH_PAGE.url, src: IMG, sets: [{ srcset: `${IMG} 800w, ${big} 2400w`, img: true }] } },
+      items: { [big]: { state: 'interrupted', error: 'USER_CANCELED' } } }).then(({ downloads, toastOk }) => {
+      expect(downloads.map(d => d.url)).toEqual([big]);
+      expect(toastOk).toBe(false);
+    });
+  });
 
   test('a page with no image saves nothing', () =>
     run({}, { page: { title: 'Text only', url: 'https://unsplash.com/about', photographer: '', imageSrc: '' }, clicked: '' })

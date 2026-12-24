@@ -42,9 +42,10 @@ What it's for, in three cases: [docs/use-cases.md](docs/use-cases.md).
 ```
 
 1. **The extension** reads the clicked photo: on a search grid, that photo's own name, link and credit; on a photo page, the page's title, address, photographer (and on Unsplash and Pexels, their profile link) and best image
-2. **The license**: on Unsplash, Pexels and Pixabay it's the site's own license. On any other page, the extension reads what the page states (Wikimedia Commons' license box, schema.org data, a license link beside the image such as Flickr's, a `rel="license"` link, Dublin Core tags) and **shows it to you before anything is saved**: the creator, the license and the source page, which you can correct, or cancel. A license link in the page's head or footer is skipped, since that's the license of the site's text (Wikipedia's). If the page states none and you type none, it's saved as `unknown`
-3. **Saving**: Chrome saves the image, then its record, into `Downloads/CreditLine/` (or the folder you choose in the options)
-4. **A toast** on the page says where it went, with the file name, photographer and license. When the license is unknown, it says Draftsman will ask you before using that image
+2. **The size**: a right-click saves the largest version the page itself offers of that image (its `srcset` or `<picture>`), and on a Wikimedia Commons file page the original file. If CreditLine can't be sure it's the same picture, or the larger file won't download, it saves the copy you clicked. It never makes up an address, and it leaves Unsplash+ previews as they are
+3. **The license**: on Unsplash, Pexels and Pixabay it's the site's own license. On any other page, the extension reads what the page states (Wikimedia Commons' license box, schema.org data, a license link beside the image such as Flickr's, a `rel="license"` link, Dublin Core tags) and **shows it to you before anything is saved**: the creator, the license and the source page, which you can correct, or cancel. A license link in the page's head or footer is skipped, since that's the license of the site's text (Wikipedia's). If the page states none and you type none, it's saved as `unknown`
+4. **Saving**: Chrome saves the image, then its record, into `Downloads/CreditLine/` (or the folder you choose in the options)
+5. **A toast** on the page says where it went, with the file name, photographer and license. When the license is unknown, it says Draftsman will ask you before using that image
 
 ## Install
 
@@ -85,7 +86,7 @@ Each capture is two files in `Downloads/CreditLine/`:
 
 - `license`: `unsplash`, `pexels` or `pixabay` on those sites; a Creative Commons license read from the page as `cc-by`, `cc-by-sa`, `cc0` and so on, with `licenseVersion` and `licenseUrl`; `unknown` when nobody could tell; or the words you typed in the check
 - `creator` and `creatorUrl` are left out when the page doesn't show them
-- `imageUrl`, `capturedAt` and `capturedWith` are for you; Draftsman doesn't need them
+- `imageUrl` is the address of the file that was saved; it, `capturedAt` and `capturedWith` are for you; Draftsman doesn't need them
 
 You can edit a record by hand, for example to set the license to `own`, `cc0` or `cc-by` when you know better.
 
