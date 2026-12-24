@@ -112,6 +112,7 @@ describe('capture', () => {
     const ids = [];
     let toast = null;
     let toastOk = null;
+    let credit = null;
     let reviewed = null;
     let fetched = 0;
     const sandbox = {
@@ -127,7 +128,7 @@ describe('capture', () => {
         scripting: { executeScript: o => {
           if (o.func === sandbox.scrapePage) return Promise.resolve([{ result: page }]);
           if (o.func === sandbox.reviewCredit) { reviewed = o.args[0]; return Promise.resolve([{ result: answer }]); }
-          if (o.func === sandbox.showToast) { toast = o.args[0]; toastOk = o.args[1]; }
+          if (o.func === sandbox.showToast) { toast = o.args[0]; toastOk = o.args[1]; credit = o.args[2]; }
           return Promise.resolve([]);
         } },
         downloads: { download: o => {
@@ -150,7 +151,7 @@ describe('capture', () => {
     vm.runInContext(bgSrc, sandbox);
     sandbox.capture({ id: 1, title: 'Blue wave', url: 'https://unsplash.com/photos/x' }, clicked);
     return new Promise(r => setTimeout(r, 50)).then(() => ({
-      files: downloads.map(d => d.filename), downloads, toast, toastOk, sidecars, reviewed, fetched, removed,
+      files: downloads.map(d => d.filename), downloads, toast, toastOk, sidecars, reviewed, fetched, removed, credit,
     }));
   }
   const HASH = require('crypto').createHash('sha256').update(IMG).digest('hex').slice(0, 6);
@@ -235,6 +236,30 @@ describe('capture', () => {
       expect(toastOk).toBe(false);
       expect(toast[0]).toMatch(/^✗ Chrome couldn’t save the image \(Invalid URL\)/);
     }));
+
+  describe('the Copy credit button', () => {
+    test('rich text unless another format was chosen', () =>
+      Promise.all([run(), run({ creditFormat: 'markdown' }), run({ creditFormat: 'nonsense' })]).then(([rich, md, odd]) => {
+        expect(rich.credit).toEqual({
+          label: 'Copy credit', text: 'Photo by Ann on Unsplash (https://unsplash.com/photos/x)',
+          html: 'Photo by <a href="https://unsplash.com/@ann">Ann</a> on <a href="https://unsplash.com/photos/x">Unsplash</a>',
+        });
+        expect(md.credit).toEqual({ label: 'Copy credit', html: '', text: 'Photo by [Ann](https://unsplash.com/@ann) on [Unsplash](https://unsplash.com/photos/x)' });
+        expect(odd.credit).toEqual(rich.credit);
+      }));
+
+    test('says so when the license is unknown', () =>
+      run({}, { page: { title: 'Harbor', url: 'https://news.example/h', photographer: '', imageSrc: IMG } }).then(({ credit }) => {
+        expect(credit.label).toBe('Copy credit (license unknown)');
+        expect(credit.text).toBe('Harbor (https://news.example/h)');
+      }));
+
+    test('uses the author\'s corrections', () =>
+      run({}, { page: COMMONS, answer: { photographer: 'K. Lee', license: 'CC BY 2.0', url: COMMONS.url } })
+        .then(({ credit }) => expect(credit.text).toBe(`Harbor light (${COMMONS.url}) by K. Lee, CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)`)));
+
+    test('not after a failure', () => run({}, { failImage: true }).then(({ credit }) => expect(credit).toBeNull()));
+  });
 
   describe('a larger version on the page', () => {
     const BIG = 'https://images.unsplash.com/photo-1?w=2400';

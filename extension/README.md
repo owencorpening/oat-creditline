@@ -6,7 +6,8 @@ Right-click an image to save it, with a `.json` record of its source, photograph
 - A right-click saves the largest version the page offers of that image, or the original on a Wikimedia Commons file page; if in doubt, or if that download fails, the copy shown
 - Reads the license a page states (Wikimedia Commons, Flickr, schema.org, `rel="license"`, Dublin Core) and shows it, with the creator and source page, for you to check or correct before saving; on Unsplash, Pexels and Pixabay it uses the site's license without asking
 - Saves through Chrome's download manager, so CORS can't block it; the record is saved only once Chrome has taken the image
-- One setting, the folder, in the options page
+- **Copy credit** on the message after a save copies a credit to paste, as rich text, HTML, Markdown or plain text
+- Two settings in the options page: the folder and the credit's format
 
 ## Try it unpacked
 
@@ -25,7 +26,7 @@ Right-click an image to save it, with a `.json` record of its source, photograph
 | `contextMenus` | The "Log this image" menu items |
 | `activeTab`, `scripting` | Reading the title, photographer, license and image address of the tab you clicked in, and showing the check and the result there |
 | `downloads` | Saving the image and its `.json` |
-| `storage` | Keeping your folder name in this browser |
+| `storage` | Keeping your folder name and credit format in this browser |
 
 No host permissions: it reaches no website of its own.
 

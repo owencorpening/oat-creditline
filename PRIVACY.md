@@ -18,6 +18,8 @@ Nothing is sent to the author or to any other server. CreditLine has no server, 
 
 ## What is stored
 
+The format you choose for copied credits is kept in Chrome's local storage on your computer. **Copy credit** puts the credit on your clipboard when you press it; CreditLine never reads your clipboard.
+
 The extension keeps one setting, the name of that folder, in Chrome's local extension storage on your computer. Uninstalling the extension removes it. The files it saved stay in your Downloads folder until you delete them.
 
 ## Contact
