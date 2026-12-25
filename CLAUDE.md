@@ -17,7 +17,7 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 | `extension/embed.js` | Pure byte functions that write the credit into a JPEG or PNG as XMP (option, off by default, needs the optional `https://*/*`). Anything damaged or unfamiliar is refused, and the original is saved |
 | `extension/background.js` | Service worker: menus, `scrapePage` and `reviewCredit` (run in the page, self-contained), saving, the toast |
 | `extension/options.*` | Settings: folder inside Downloads, format of a copied credit |
-| `extension/credits.*` | The credits list: current article (a subfolder), captures by article, CSV export. One `credit:<article>/<hash>` key per row in chrome.storage.local, so saves at the same moment can't lose one |
+| `extension/credits.*` | The credits list: current article (a subfolder), captures by article, editing a row, CSV export. An edited row (`editedAt`) wins over the page when the image is saved again (`withEdit`). Writes go through `IAL.withList` (a lock shared with the worker). One `credit:<article>/<hash>` key per row in chrome.storage.local, so saves at the same moment can't lose one |
 | `CHANGELOG.md` | New entries go here, under "Unreleased". `RELEASE_NOTES.md` is written from it by bin/release; don't edit that |
 | `bin/release` | Everything in a release up to the tag and the store upload, which are Owen's (README, "Releasing"). A new file that ships is added to `ZIP_FILES` there and to scripts/package-extension.sh. The lower half is the same in cheatsheets-vscode and riffkit; change the three together |
 | `scripts/package-extension.sh` | Store zip, `dist/creditline-<version>.zip` |

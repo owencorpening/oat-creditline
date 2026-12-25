@@ -34,7 +34,7 @@ describe('an article name as a folder', () => {
 
 describe('rows', () => {
   test('hold what the page shows; unknown and unsafe values are blank', () => {
-    expect(row()).toEqual({ article: 'One', folder: 'CreditLine/One', file: 'harbor-a1b2c3.jpg', title: 'Harbor', creator: 'Ann',
+    expect(row()).toEqual({ article: 'One', folder: 'CreditLine/One', file: 'harbor-a1b2c3.jpg', title: 'Harbor', creator: 'Ann', creatorUrl: '',
       license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', sourceUrl: 'https://x.example/p',
       imageUrl: 'https://x.example/i.jpg', savedAt: '2026-12-24T18:00:00.000Z' });
     expect(row({ photographer: 'UNKNOWN', license: 'MANUAL CHECK REQUIRED', url: 'javascript:alert(1)', imageSrc: 'data:image/png;base64,AA', licenseUrl: 'file:///etc' }))
@@ -66,30 +66,41 @@ describe('CSV', () => {
   });
   test('a header, one line per row, unknown spelled out', () => {
     const lines = IAL.toCsv([row({ title: 'Café', license: 'MANUAL CHECK REQUIRED' })]).split('\r\n');
-    expect(lines[0]).toBe('\ufeffArticle,File,Title,Creator,License,License link,Source page,Image address,Saved');
-    expect(lines[1]).toBe('One,harbor-a1b2c3.jpg,Café,Ann,unknown,,https://x.example/p,https://x.example/i.jpg,2026-12-24T18:00:00.000Z');
+    expect(lines[0]).toBe('\ufeffArticle,File,Title,Creator,License,License link,Source page,Image address,Saved,Creator link,Edited');
+    expect(lines[1]).toBe('One,harbor-a1b2c3.jpg,Café,Ann,unknown,,https://x.example/p,https://x.example/i.jpg,2026-12-24T18:00:00.000Z,,');
     expect(lines).toHaveLength(3);
   });
 });
 
 describe('the credits page', () => {
-  async function open(stored, { confirm = true } = {}) {
+  // listeners: shared by pages that are open on the same stored list.
+  async function open(stored, { confirm = true, listeners = [], downloads } = {}) {
     const errors = [];
     const dom = new JSDOM(src('credits.html'), { url: 'https://ext.example/credits.html', runScripts: 'outside-only', virtualConsole: new VirtualConsole().on('jsdomError', e => errors.push(e)) });
     const w = dom.window;
     const calls = [];
     w.confirm = (m) => { calls.push(['confirm', m]); return confirm; };
     w.TextEncoder = TextEncoder;
+    w.ClipboardItem = function (parts) { this.parts = parts; };
+    w.Blob = function (parts, o) { this.text = parts.join(''); this.type = o.type; };
+    w.URL.createObjectURL = b => { calls.push(['blob', b]); return 'blob:x'; };
+    w.URL.revokeObjectURL = () => {};
+    Object.defineProperty(w.navigator, 'clipboard', { value: {
+      writeText: async t => { calls.push(['copy', { 'text/plain': t }]); },
+      write: async ([item]) => { calls.push(['copy', Object.fromEntries(Object.entries(item.parts).map(([k, b]) => [k, b.text]))]); },
+    } });
+    const changed = () => listeners.forEach(f => f());
     w.chrome = {
+      runtime: { getManifest: () => ({ version: '2.0.0' }) },
       storage: {
         local: {
-          get: async () => ({ ...stored }),
-          set: async (o) => { Object.assign(stored, o); },
-          remove: async (k) => { [].concat(k).forEach(x => delete stored[x]); },
+          get: async d => JSON.parse(JSON.stringify({ ...(d && typeof d === 'object' ? d : {}), ...stored })),
+          set: async (o) => { Object.assign(stored, JSON.parse(JSON.stringify(o))); changed(); },
+          remove: async (k) => { [].concat(k).forEach(x => delete stored[x]); changed(); },
         },
-        onChanged: { addListener() {} },
+        onChanged: { addListener(f) { listeners.push(f); } },
       },
-      get downloads() { throw new Error('the page must not touch downloads'); },
+      get downloads() { if (downloads) return downloads; throw new Error('the page must not touch downloads'); },
     };
     w.eval(src('capture.js'));
     w.eval(src('credits.js'));
@@ -97,7 +108,12 @@ describe('the credits page', () => {
     await settle();
     const $ = id => w.document.getElementById(id);
     const fire = (e, type) => { e.dispatchEvent(new w.Event(type, { bubbles: true, cancelable: true })); return settle(); };
-    return { w, $, stored, calls, errors, fire, text: () => $('list').textContent, trs: () => [...$('list').querySelectorAll('tr:not(:first-child)')] };
+    return { w, $, stored, calls, errors, fire, text: () => $('list').textContent, trs: () => [...$('list').querySelectorAll('tr:not(:first-child)')],
+      btn: (i, act) => $('list').querySelectorAll(`[data-act=${act}]`)[i],
+      act: (i, act) => { const b = $('list').querySelectorAll(`[data-act=${act}]`)[i]; b.focus(); b.click(); return settle(); },
+      type: (values) => Object.entries(values).forEach(([k, v]) => { $('edit-' + k).value = v; }),
+      save: () => fire($('list').querySelector('form'), 'submit'),
+      note: () => $('note').textContent, focus: () => w.document.activeElement };
   }
   const three = () => ({ 'credit:One/1': row(), 'credit:One/2': row({ license: 'MANUAL CHECK REQUIRED', title: 'Mystery' }), 'credit:/3': row({ title: 'Loose' }, '') });
 
@@ -138,7 +154,7 @@ describe('the credits page', () => {
 
   test('deletes a row, an article or everything, never a setting or a file', async () => {
     const p = await open({ folder: 'Images', article: 'One', ...three() });
-    p.trs()[0].querySelector('button').click();
+    p.btn(0, 'delete').click();
     await new Promise(r => setTimeout(r, 20));
     expect(p.trs()).toHaveLength(2);
     p.$('show').value = 'a:';
@@ -158,5 +174,186 @@ describe('the credits page', () => {
     p.$('clear').click();
     await new Promise(r => setTimeout(r, 20));
     expect(p.trs()).toHaveLength(3);
+  });
+
+  describe('editing', () => {
+    const one = () => ({ 'credit:One/1': row({ creatorUrl: 'https://x.example/ann' }) });
+    const saved = p => p.stored['credit:One/1'];
+
+    test('every field can be changed, and the row, the CSV and the copied credit follow', async () => {
+      const p = await open({ ...one(), creditFormat: 'text' });
+      await p.act(0, 'edit');
+      expect(p.focus().id).toBe('edit-title');
+      expect(p.$('edit-creatorUrl').value).toBe('https://x.example/ann');
+      p.type({ title: ' Pier ', creator: 'Bo', creatorUrl: 'https://b.example/', license: 'CC BY-SA 4.0', licenseUrl: 'https://l.example/', sourceUrl: 'http://s.example/p' });
+      await p.save();
+      expect(saved(p)).toMatchObject({ title: 'Pier', creator: 'Bo', creatorUrl: 'https://b.example/', license: 'CC BY-SA 4.0',
+        licenseUrl: 'https://l.example/', sourceUrl: 'http://s.example/p', file: 'harbor-a1b2c3.jpg', savedAt: '2026-12-24T18:00:00.000Z' });
+      expect(saved(p).editedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+      expect(saved(p).key).toBeUndefined();
+      expect(p.text()).toMatch(/Edited \d/);
+      expect(p.$('list').querySelector('form')).toBeNull();
+      expect([p.focus().dataset.act, p.note()]).toEqual(['edit', 'Saved.']);
+      const line = IAL.toCsv([saved(p)]).split('\r\n')[1];
+      expect(line).toBe('One,harbor-a1b2c3.jpg,Pier,Bo,CC BY-SA 4.0,https://l.example/,http://s.example/p,https://x.example/i.jpg,2026-12-24T18:00:00.000Z,https://b.example/,' + saved(p).editedAt);
+      await p.act(0, 'copy');
+      expect(p.calls.pop()).toEqual(['copy', { 'text/plain': 'Pier (http://s.example/p) by Bo, CC BY-SA 4.0 (https://l.example/)' }]);
+    });
+
+    test('Cancel and Escape change nothing and give the focus back', async () => {
+      const p = await open(one()), before = JSON.stringify(p.stored);
+      for (const leave of [
+        () => p.$('list').querySelector('form button.quiet').click(),
+        () => p.focus().dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })),
+      ]) {
+        await p.act(0, 'edit');
+        p.type({ title: 'Nope' });
+        leave();
+        expect(p.$('list').querySelector('form')).toBeNull();
+        expect(p.focus().dataset.act).toBe('edit');
+      }
+      await p.act(0, 'edit');
+      await p.save(); // nothing typed: not an edit
+      expect(JSON.stringify(p.stored)).toBe(before);
+      expect(p.note()).toBe('Nothing was changed.');
+    });
+
+    test('links must be http or https', async () => {
+      const p = await open(one()), before = JSON.stringify(p.stored);
+      await p.act(0, 'edit');
+      for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'x.example', '//x.example']) {
+        for (const f of ['creatorUrl', 'licenseUrl', 'sourceUrl']) {
+          p.type({ creatorUrl: '', licenseUrl: '', sourceUrl: '', [f]: bad });
+          await p.save();
+          expect([f, p.focus().id, p.focus().getAttribute('aria-invalid')]).toEqual([f, 'edit-' + f, 'true']);
+          expect(p.$('edit-' + f + '-error').textContent).toMatch(/https:\/\//);
+        }
+      }
+      expect(JSON.stringify(p.stored)).toBe(before);
+    });
+
+    test('an emptied license is unknown, with its warning; what is typed is never HTML', async () => {
+      const p = await open(one());
+      await p.act(0, 'edit');
+      p.type({ license: '  ', title: '<img src=x onerror=alert(1)>', creator: '<b>x</b>' });
+      await p.save();
+      expect(saved(p)).toMatchObject({ license: '', licenseUrl: '' });
+      expect(p.$('list').querySelector('.unknown').textContent).toBe('⚠ Unknown');
+      expect(p.$('list').querySelector('img, b')).toBeNull();
+      expect(IAL.toCsv([saved(p)])).toContain(',unknown,');
+      await p.act(0, 'copy');
+      const c = p.calls.pop()[1];
+      expect(c['text/html']).toContain('&lt;img src=x onerror=alert(1)&gt;');
+      expect(c['text/html']).not.toMatch(/<img|<b>/);
+      expect(p.note()).toMatch(/license unknown/);
+      await p.act(0, 'edit');
+      expect(p.$('edit-title').value).toBe('<img src=x onerror=alert(1)>');
+    });
+
+    test('giving an unknown row a license under "Only unknown": it leaves, and focus stays on the page', async () => {
+      const p = await open(three());
+      p.$('unknown').checked = true;
+      await p.fire(p.$('unknown'), 'change');
+      await p.act(0, 'edit');
+      p.type({ license: 'CC0 1.0' });
+      await p.save();
+      expect(p.trs()).toHaveLength(0);
+      expect(p.focus().id).toBe('unknown');
+      expect(p.note()).toMatch(/^Saved\. It has a license now/);
+    });
+
+    test('two pages: a half-typed edit survives the other page, and neither overwrites the other silently', async () => {
+      const stored = three(), listeners = [];
+      const a = await open(stored, { listeners }), b = await open(stored, { listeners });
+      await a.act(0, 'edit');
+      await b.act(0, 'edit');
+      a.type({ title: 'From A' });
+      a.$('edit-title').setSelectionRange(2, 4);
+      b.type({ title: 'From B' });
+      await b.save();
+      expect(stored['credit:One/1'].title).toBe('From B');
+      expect(a.$('edit-title').value).toBe('From A');
+      expect([a.focus().id, a.focus().selectionStart, a.focus().selectionEnd]).toEqual(['edit-title', 2, 4]);
+      expect(a.text()).toContain('From B');
+      await a.save();
+      expect(stored['credit:One/1'].title).toBe('From B');
+      expect(a.text()).toMatch(/changed somewhere else/);
+      await a.save(); // told, and saved again
+      expect(stored['credit:One/1'].title).toBe('From A');
+      expect(b.text()).toContain('From A');
+      // different rows don't get in each other's way
+      await a.act(1, 'edit');
+      await b.act(2, 'edit');
+      a.type({ title: 'A2' });
+      b.type({ title: 'B3' });
+      await a.save();
+      await b.save();
+      expect(Object.values(stored).map(r => r.title).sort()).toEqual(['A2', 'B3', 'From A']);
+    });
+
+    test('two pages: a row deleted in one can\'t be brought back by the other', async () => {
+      const stored = one(), listeners = [];
+      const a = await open(stored, { listeners }), b = await open(stored, { listeners });
+      await a.act(0, 'edit');
+      a.type({ title: 'Long text' });
+      await b.act(0, 'delete');
+      expect(a.text()).toMatch(/deleted from the list somewhere else/);
+      expect(a.$('edit-title').value).toBe('Long text');
+      await a.save();
+      expect(stored).toEqual({});
+    });
+
+    test('opening another row doesn\'t drop what was typed', async () => {
+      const p = await open(three());
+      await p.act(0, 'edit');
+      await p.act(1, 'edit'); // nothing typed: moves
+      expect(p.$('edit-title').value).toBe('Mystery');
+      p.type({ title: 'Half' });
+      await p.act(0, 'edit');
+      expect(p.$('edit-title').value).toBe('Half');
+      expect(p.note()).toMatch(/Save or cancel/);
+    });
+
+    test('a corrected .json, only for an edited row and only when asked', async () => {
+      const got = [];
+      const p = await open(one(), { downloads: { download: async o => { got.push(o); return 1; } } });
+      expect(p.btn(0, 'json')).toBeUndefined();
+      await p.act(0, 'edit');
+      p.type({ creator: 'Bo', license: 'CC BY-SA 4.0' });
+      await p.save();
+      expect(got).toEqual([]);
+      await p.act(0, 'json');
+      expect(got).toEqual([{ url: 'blob:x', filename: 'CreditLine/One/harbor-a1b2c3.json', conflictAction: 'overwrite', saveAs: false }]);
+      expect(JSON.parse(p.calls.pop()[1].text)).toEqual({ license: 'cc-by-sa', licenseVersion: '4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
+        title: 'Harbor', creator: 'Bo', creatorUrl: 'https://x.example/ann', sourceUrl: 'https://x.example/p', imageUrl: 'https://x.example/i.jpg',
+        capturedAt: '2026-12-24T18:00:00.000Z', capturedWith: 'CreditLine 2.0.0', editedAt: saved(p).editedAt });
+      expect(src('credits.html')).toMatch(/doesn't change the \.json beside the image, or a credit already written into the image file/);
+    });
+  });
+});
+
+describe('editRow', () => {
+  const base = () => row({ creatorUrl: 'https://x.example/ann' });
+  const change = (over, from = base()) => IAL.editRow(from, { ...from, ...over }).row;
+  test('a license\'s own link doesn\'t outlive the license', () => {
+    expect(change({ license: 'CC BY-ND 4.0' }).licenseUrl).toBe('https://creativecommons.org/licenses/by-nd/4.0/');
+    expect(change({ license: 'All rights reserved' }).licenseUrl).toBe('');
+    expect(change({ license: 'All rights reserved', licenseUrl: 'https://r.example/' }).licenseUrl).toBe('https://r.example/');
+    expect(change({ license: 'https://creativecommons.org/licenses/by-nc/3.0/us/' }))
+      .toMatchObject({ license: 'CC BY-NC 3.0', licenseUrl: 'https://creativecommons.org/licenses/by-nc/3.0/us/' });
+    expect(change({ license: 'Unknown' })).toMatchObject({ license: '', licenseUrl: '' });
+    expect(change({ creator: '' }).creatorUrl).toBe('');
+  });
+  test('a row from before creator links were kept still edits, and copies as before', () => {
+    const { creatorUrl, ...old } = base();
+    expect('creatorUrl' in change({ title: 'New', creatorUrl: '' }, old)).toBe(false);
+    expect(IAL.editRow(old, { ...old, creatorUrl: '' }).changed).toBe(false);
+  });
+  test('a row copies the same credit as the button after saving, in every format', () => {
+    for (const over of [{}, { license: 'MANUAL CHECK REQUIRED', photographer: 'UNKNOWN' }, { url: 'https://unsplash.com/photos/x', license: 'Unsplash License' },
+      { url: 'https://www.pexels.com/photo/x-1/', license: 'Pexels License' }, { license: 'Unsplash+ License', url: 'https://unsplash.com/photos/y' }]) {
+      const c = cap({ creatorUrl: 'https://x.example/ann', ...over });
+      for (const f of IAL.CREDIT_FORMATS) expect(IAL.creditToCopy(IAL.captureFromRow(row({ creatorUrl: c.creatorUrl, ...over })), f)).toEqual(IAL.creditToCopy(c, f));
+    }
   });
 });

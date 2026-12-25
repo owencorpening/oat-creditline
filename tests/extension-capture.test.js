@@ -166,6 +166,43 @@ describe('capture', () => {
   }
   const HASH = require('crypto').createHash('sha256').update(IMG).digest('hex').slice(0, 6);
 
+  describe('saving an image again after its credit was edited', () => {
+    const KEY = 'credit:/' + require('crypto').createHash('sha256').update(IMG).digest('hex');
+    const edited = (over = {}) => ({ article: '', folder: 'CreditLine', file: 'x.jpg', title: 'My title', creator: 'Bo', creatorUrl: 'https://b.example/', license: 'CC BY 4.0',
+      licenseUrl: 'https://creativecommons.org/licenses/by/4.0/', sourceUrl: 'https://unsplash.com/photos/x', imageUrl: IMG, savedAt: '2026-01-01T00:00:00.000Z', editedAt: '2026-01-02T00:00:00.000Z', ...over });
+
+    test('the edit goes into the list, the .json and the copied credit, and the toast says so', async () => {
+      const r = await run({ [KEY]: edited(), creditFormat: 'text' });
+      expect(r.rows).toHaveLength(1);
+      expect(r.rows[0]).toMatchObject({ title: 'My title', creator: 'Bo', creatorUrl: 'https://b.example/', license: 'CC BY 4.0', editedAt: '2026-01-02T00:00:00.000Z', file: `blueWave-${HASH}.jpg` });
+      expect(r.rows[0].savedAt).not.toBe('2026-01-01T00:00:00.000Z');
+      expect(r.sidecars[0]).toMatchObject({ title: 'My title', creator: 'Bo', license: 'cc-by', licenseVersion: '4.0' });
+      expect(r.files[0]).toBe(`CreditLine/blueWave-${HASH}.jpg`); // the same file as before the edit
+      expect(r.credit.text).toBe('Photo by Bo on Unsplash (https://unsplash.com/photos/x), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)');
+      expect(r.toast).toContain('Your edit in the credits list was kept');
+    });
+
+    test('the check before saving starts from the edit, and what you change there wins', async () => {
+      const page = { title: 'P', url: 'https://x.example/p', photographer: 'Ann', imageSrc: IMG };
+      const r = await run({ [KEY]: edited({ sourceUrl: 'https://x.example/p' }) }, { page, answer: { photographer: 'Cy', license: 'CC BY 4.0', url: 'https://x.example/p' } });
+      expect(r.reviewed).toMatchObject({ photographer: 'Bo', license: 'CC BY 4.0', note: expect.stringMatching(/your edit in the credits list/) });
+      expect(r.rows[0]).toMatchObject({ creator: 'Cy', title: 'My title', editedAt: '2026-01-02T00:00:00.000Z' });
+    });
+
+    test('an edit made while the image is being saved is kept in the list', () => {
+      const old = edited(), now = IAL.creditRow({ title: 'P', url: 'https://x/', imageSrc: IMG, license: '' }, '', 'CreditLine', { image: 'CreditLine/n.jpg' }, new Date());
+      expect(IAL.replaceRow(old, { ...now }, {})).toMatchObject({ title: 'My title', creator: 'Bo', file: 'n.jpg', editedAt: old.editedAt });
+    });
+
+    test('a row that wasn\'t edited is updated from the page, as before', async () => {
+      const { editedAt, ...plain } = edited();
+      const r = await run({ [KEY]: plain });
+      expect(r.rows[0]).toMatchObject({ title: 'Blue wave', creator: 'Ann', license: 'Unsplash License' });
+      expect(r.rows[0].editedAt).toBeUndefined();
+      expect(r.toast.join()).not.toMatch(/Your edit/);
+    });
+  });
+
   test('a fresh install saves the image and its sidecar into Downloads/CreditLine, with no setup', () =>
     run().then(({ files, downloads, toast, toastOk, fetched }) => {
       expect(files).toEqual([`CreditLine/blueWave-${HASH}.jpg`, `CreditLine/blueWave-${HASH}.json`]);

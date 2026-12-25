@@ -4,6 +4,10 @@
 var $ = function (id) { return document.getElementById(id); };
 var ALL = 'all';
 var rows = [];
+// The open edit form, if any: { key, was (the row as it was when opened), form,
+// inputs, gone }. The form is one element that every redraw puts back, so a
+// capture or another credits page can't wipe what is being typed.
+var editing = null;
 
 function el(tag, text, className) {
   var e = document.createElement(tag);
@@ -41,31 +45,227 @@ function drawChoices() {
   if (!$('show').value) $('show').value = ALL;
 }
 
+function note(text, bad) {
+  $('note').textContent = text;
+  $('note').className = bad ? 'bad' : '';
+}
+
+function button(r, act, text, label, onClick) {
+  var b = el('button', text, 'quiet small');
+  b.type = 'button';
+  b.dataset.key = r.key;
+  b.dataset.act = act;
+  b.setAttribute('aria-label', label);
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function focusOn(key, act) {
+  var b = Array.prototype.filter.call($('list').querySelectorAll('button'), function (x) { return x.dataset.key === key && x.dataset.act === act; })[0];
+  if (b) b.focus();
+  return !!b;
+}
+
+// --- Editing a row ---
+
+var FIELDS = [['title', 'Title'], ['creator', 'Creator'], ['creatorUrl', 'Creator link'],
+  ['license', 'License'], ['licenseUrl', 'License link'], ['sourceUrl', 'Source page']];
+
+function typed() {
+  var out = {};
+  FIELDS.forEach(function (f) { out[f[0]] = editing.inputs[f[0]].value; });
+  return out;
+}
+
+function openEdit(r) {
+  if (editing && editing.key !== r.key && FIELDS.some(function (f) { return editing.inputs[f[0]].value !== (editing.was[f[0]] || ''); })) {
+    note('Save or cancel the edit that is open first.', true);
+    editing.inputs.title.focus();
+    return;
+  }
+  note('');
+  var form = el('form', '', 'edit'), grid = el('div', '', 'fields'), inputs = {};
+  form.noValidate = true;
+  form.setAttribute('aria-label', 'Edit the credit of ' + (r.file || 'this image'));
+  FIELDS.forEach(function (f) {
+    var box = el('div'), label = el('label', f[1]), input = el('input'), error = el('div', '', 'bad');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.id = 'edit-' + f[0];
+    input.value = r[f[0]] || '';
+    label.htmlFor = input.id;
+    error.id = input.id + '-error';
+    input.setAttribute('aria-describedby', error.id);
+    [label, input, error].forEach(function (e) { box.appendChild(e); });
+    if (f[0] === 'license') box.appendChild(el('div', 'Empty means unknown. You can paste a Creative Commons link here.', 'hint'));
+    grid.appendChild(box);
+    inputs[f[0]] = input;
+  });
+  var message = el('div', '', 'bad'), buttons = el('div', '', 'buttons');
+  message.setAttribute('role', 'alert');
+  var save = el('button', 'Save'), cancel = el('button', 'Cancel', 'quiet');
+  save.type = 'submit';
+  cancel.type = 'button';
+  buttons.appendChild(save);
+  buttons.appendChild(cancel);
+  [grid, message, buttons].forEach(function (e) { form.appendChild(e); });
+  cancel.addEventListener('click', closeEdit);
+  form.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); closeEdit(); } });
+  form.addEventListener('submit', function (e) { e.preventDefault(); saveEdit(); });
+  editing = { key: r.key, was: r, form: form, inputs: inputs, message: message, save: save };
+  draw();
+  inputs.title.focus();
+}
+
+function closeEdit() {
+  var key = editing.key;
+  editing = null;
+  note('');
+  draw();
+  if (!focusOn(key, 'edit')) $('list').focus();
+}
+
+function saveEdit() {
+  var open = editing;
+  if (open.gone) return;
+  var checked = IAL.editRow(open.was, typed());
+  var errors = checked.errors || {}, first = null;
+  FIELDS.forEach(function (f) {
+    var input = open.inputs[f[0]], text = errors[f[0]] || '';
+    $(input.id + '-error').textContent = text;
+    input.setAttribute('aria-invalid', String(!!text));
+    if (text && !first) first = input;
+  });
+  open.message.textContent = '';
+  if (first) return first.focus();
+  open.save.disabled = true;
+  return IAL.withList(function () {
+    return chrome.storage.local.get(open.key).then(function (stored) {
+      var now = stored[open.key];
+      if (!now) return 'gone';
+      if (!IAL.sameCredit(now, open.was)) { open.was = now; return 'changed'; }
+      // The row as it is now, so a new save's file and date aren't undone.
+      var result = IAL.editRow(now, typed());
+      if (!result.changed) return 'same';
+      delete result.row.key;
+      var put = {};
+      put[open.key] = result.row;
+      return chrome.storage.local.set(put).then(function () { return 'saved'; });
+    });
+  }).then(function (done) {
+    open.save.disabled = false;
+    if (editing !== open) return;
+    if (done === 'saved' || done === 'same') editing = null;
+    return load().then(function () {
+      if (done === 'changed') {
+        open.message.textContent = 'This credit was changed somewhere else while you were editing. The row above shows it as it is now. Save again to replace it with what you typed, or Cancel to keep it.';
+        open.save.focus();
+      }
+      if (editing) return;
+      var shown = focusOn(open.key, 'edit');
+      if (!shown) $('unknown').focus();
+      note(done === 'same' ? 'Nothing was changed.' : shown ? 'Saved.' : 'Saved. It has a license now, so it isn\u2019t among the unknown ones.');
+    });
+  }).catch(function (e) {
+    open.save.disabled = false;
+    open.message.textContent = 'It couldn\u2019t be saved (' + e.message + ').';
+  });
+}
+
+// --- Copying a credit, and the corrected .json ---
+
+function copyCredit(r) {
+  return chrome.storage.local.get({ creditFormat: IAL.DEFAULT_CREDIT_FORMAT }).then(function (s) {
+    var credit = IAL.creditToCopy(IAL.captureFromRow(r), s.creditFormat);
+    var write = function () {
+      return credit.html
+        ? navigator.clipboard.write([new ClipboardItem({
+          'text/plain': new Blob([credit.text], { type: 'text/plain' }),
+          'text/html': new Blob([credit.html], { type: 'text/html' })
+        })])
+        : navigator.clipboard.writeText(credit.text);
+    };
+    return Promise.resolve().then(write).then(function () {
+      note('Credit copied: ' + credit.text + (r.license ? '' : ' (license unknown)'));
+    }, function () { note('The credit couldn\u2019t be copied. Here it is: ' + credit.text, true); });
+  });
+}
+
+function saveJson(r) {
+  var made = IAL.sidecarFromRow(r, chrome.runtime.getManifest().version);
+  var url = URL.createObjectURL(new Blob([JSON.stringify(made.json, null, 2) + '\n'], { type: 'application/json' }));
+  return chrome.downloads.download({ url: url, filename: made.filename, conflictAction: 'overwrite', saveAs: false }).then(function () {
+    note('Saved to Downloads/' + made.filename + '. It replaces the one there. If you moved the image, move this file beside it.');
+  }, function (e) { note('The .json couldn\u2019t be saved (' + e.message + ').', true); }).then(function () {
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+  });
+}
+
 function drawRow(r) {
   var tr = el('tr');
   var cell = function (child) { var td = el('td'); td.appendChild(child); tr.appendChild(td); };
   var file = document.createTextNode(r.file || '');
   cell(file);
   cell(document.createTextNode(r.title || ''));
-  cell(document.createTextNode(r.creator || 'not found'));
+  cell(r.creator ? linkTo(r.creator, r.creatorUrl) : document.createTextNode('not found'));
   cell(r.license ? linkTo(r.license, r.licenseUrl) : el('span', '\u26a0 Unknown', 'unknown'));
   cell(linkTo(IAL.webLink(r.sourceUrl) ? new URL(r.sourceUrl).hostname.replace(/^www\./, '') : '', r.sourceUrl));
-  cell(document.createTextNode(r.savedAt ? new Date(r.savedAt).toLocaleDateString() : ''));
-  var del = el('button', 'Delete', 'quiet small');
-  del.type = 'button';
-  del.setAttribute('aria-label', 'Delete ' + (r.file || 'this row') + ' from the list');
-  del.addEventListener('click', function () { chrome.storage.local.remove(r.key).then(load); });
-  cell(del);
+  var saved = el('div', r.savedAt ? new Date(r.savedAt).toLocaleDateString() : '');
+  if (r.editedAt) {
+    var edited = el('div', 'Edited ' + new Date(r.editedAt).toLocaleDateString(), 'edited');
+    edited.title = new Date(r.editedAt).toLocaleString();
+    saved.appendChild(edited);
+  }
+  cell(saved);
+  var name = r.file || 'this row', acts = el('div', '', 'acts');
+  acts.appendChild(button(r, 'edit', 'Edit', 'Edit the credit of ' + name, function () { openEdit(r); }));
+  acts.appendChild(button(r, 'copy', 'Copy credit', 'Copy the credit of ' + name + (r.license ? '' : ' (license unknown)'), function () { copyCredit(r); }));
+  if (r.editedAt && r.file) acts.appendChild(button(r, 'json', 'Save corrected .json', 'Save a corrected .json for ' + name, function () { saveJson(r); }));
+  acts.appendChild(button(r, 'delete', 'Delete', 'Delete ' + name + ' from the list', function () { remove([r.key]); }));
+  cell(acts);
   return tr;
 }
 
+function remove(keys) {
+  if (editing && keys.indexOf(editing.key) !== -1) editing = null;
+  return IAL.withList(function () { return chrome.storage.local.remove(keys); }).then(load).then(function () {
+    note(keys.length === 1 ? 'Deleted from the list.' : keys.length + ' images deleted from the list.');
+  });
+}
+
+// Redraws, keeping the keyboard where it was.
 function draw() {
+  var at = document.activeElement, inList = at && at !== $('list') && $('list').contains(at);
+  var inForm = editing && editing.form.contains(at);
+  var from = inForm && at.tagName === 'INPUT' ? [at.selectionStart, at.selectionEnd] : null;
+  var key = inList && at.dataset.key, act = inList && at.dataset.act;
+  drawList();
+  if (inForm) {
+    at.focus({ preventScroll: true });
+    if (from) at.setSelectionRange(from[0], from[1]);
+  } else if (inList && !(key && focusOn(key, act))) {
+    $('list').focus({ preventScroll: true });
+  }
+}
+
+function drawList() {
   drawChoices();
   var shown = shownRows();
   $('export').disabled = $('clear').disabled = !shown.length;
   var visible = $('unknown').checked ? shown.filter(function (r) { return !r.license; }) : shown;
   var list = $('list');
   list.textContent = '';
+  if (editing) {
+    var row = rows.filter(function (r) { return r.key === editing.key; })[0];
+    editing.gone = editing.save.disabled = !row;
+    if (!row) {
+      editing.message.textContent = 'This row was deleted from the list somewhere else. Copy anything you need, then Cancel.';
+      list.appendChild(editing.form);
+    } else if (visible.indexOf(row) === -1) {
+      visible = [row].concat(visible); // never hide the row being edited
+    }
+  }
   if (!visible.length) {
     list.appendChild(el('p', rows.length ? 'Nothing here with an unknown license.' : 'Nothing saved yet. Right-click an image and choose \u201cLog this image\u201d.'));
     return;
@@ -79,7 +279,15 @@ function draw() {
       head.appendChild(th);
     });
     table.appendChild(head);
-    g.rows.forEach(function (r) { table.appendChild(drawRow(r)); });
+    g.rows.forEach(function (r) {
+      table.appendChild(drawRow(r));
+      if (!editing || editing.key !== r.key) return;
+      var tr = el('tr'), td = el('td');
+      td.colSpan = 7;
+      td.appendChild(editing.form);
+      tr.appendChild(td);
+      table.appendChild(tr);
+    });
     var scroll = el('div', '', 'scroll');
     scroll.appendChild(table);
     list.appendChild(scroll);
@@ -130,7 +338,7 @@ $('clear').addEventListener('click', function () {
   var gone = shownRows();
   var what = $('show').value === ALL ? 'the whole list' : '\u201c' + articleName($('show').value.slice(2)) + '\u201d';
   if (!window.confirm('Delete ' + what + ' (' + gone.length + (gone.length === 1 ? ' image' : ' images') + ') from the list? Your saved files stay where they are.')) return;
-  chrome.storage.local.remove(gone.map(function (r) { return r.key; })).then(load);
+  remove(gone.map(function (r) { return r.key; }));
 });
 
 // Captures made while this page is open.

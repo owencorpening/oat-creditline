@@ -28,6 +28,17 @@
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th, td { text-align:left; vertical-align:top; padding:8px 10px 8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; min-width:80px; }
   .unknown { display:inline-block; padding:1px 7px; border:2px solid var(--bad); border-radius:5px; color:var(--bad); font-weight:700; overflow-wrap:normal; white-space:nowrap; }
+  .edited { font-size:13px; opacity:.75; white-space:nowrap; }
+  .acts { display:flex; flex-wrap:wrap; gap:6px; min-width:150px; }
+  #note { min-height:1.5em; margin:14px 0 0; }
+  #note.bad, .edit .bad { color:var(--bad); }
+  #list:focus { outline:none; }
+  .edit { position:sticky; left:0; box-sizing:border-box; max-width:calc(100vw - 32px); padding:14px 16px 16px; border:1px solid var(--sage); border-radius:8px; }
+  .edit .fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:12px 20px; }
+  .edit input { width:100%; margin-top:3px; }
+  .edit input[aria-invalid=true] { border-color:var(--bad); }
+  .edit .bad { font-size:13px; }
+  .edit .buttons { display:flex; gap:10px; margin-top:14px; }
   footer { margin-top:40px; font-size:13px; opacity:.7; }
   a { color:var(--sage); }
 </style>
@@ -51,8 +62,10 @@
     <button id="clear" type="button" class="quiet">Delete from the list</button>
   </div>
   <p class="hint">Export and delete cover everything under "Show", whether or not you're looking at only the unknown licenses. Deleting changes only this list: your saved images and their .json files stay where they are.</p>
+  <p class="hint">Editing changes this list, its CSV and the credit you copy here. It doesn't change the .json beside the image, or a credit already written into the image file: an extension can't edit files it has downloaded. For the .json, an edited row has "Save corrected .json", which downloads a new one with the same name and place.</p>
 
-  <div id="list" aria-live="polite"></div>
+  <p id="note" role="status"></p>
+  <div id="list" tabindex="-1"></div>
 
   <footer><a href="options.html">Options</a> · <strong>AN OAT TOOL</strong> from <a href="https://owensappliedthinking.com/" target="_blank" rel="noopener">Owen's Applied Thinking</a>: <em>Where reasoning meets the real world.</em></footer>
 </main>

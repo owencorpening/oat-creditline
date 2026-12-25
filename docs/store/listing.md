@@ -101,7 +101,7 @@ Adds the right-click items that start a save: "Log this image" on an image and "
 `storage`
 
 ```text
-Keeps the extension's settings (the folder inside Downloads, the current article's name, the format of a copied credit and whether to write credits into image files) and the user's credits list in chrome.storage.local on the user's computer. The list holds the title, creator, license, page address, image address, file name and date of each image the user saved. The user can delete any of it.
+Keeps the extension's settings (the folder inside Downloads, the current article's name, the format of a copied credit and whether to write credits into image files) and the user's credits list in chrome.storage.local on the user's computer. The list holds the title, creator, creator link, license, page address, image address, file name and dates of each image the user saved. The user can edit or delete any of it.
 ```
 
 `activeTab`
