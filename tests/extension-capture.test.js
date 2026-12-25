@@ -103,9 +103,10 @@ describe('capture', () => {
   // page: what scrapePage finds; answer: what the review dialog resolves to (null = cancel).
   // failImage: chrome.downloads refuses the image.
   const UNSPLASH_PAGE = { title: 'Blue wave', url: 'https://unsplash.com/photos/x', photographer: 'Ann', creatorUrl: 'https://unsplash.com/@ann', imageSrc: IMG };
+  // refusals: what Chrome says, in turn, instead of letting the page be read.
   // failUrl: Chrome refuses that one address. items: what chrome.downloads.search
   // says about an address once it has been fetched.
-  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG, failUrl = '', items = {}, failList = false, sites = false, body } = {}) {
+  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG, failUrl = '', items = {}, failList = false, sites = false, body, refusals = [] } = {}) {
     const downloads = [];
     const sidecars = [];
     const removed = [];
@@ -132,7 +133,7 @@ describe('capture', () => {
           set: o => (failList ? Promise.reject(new Error('QUOTA_BYTES')) : Promise.resolve(Object.assign(stored, o))),
         } },
         scripting: { executeScript: o => {
-          if (o.func === sandbox.scrapePage) return Promise.resolve([{ result: page }]);
+          if (o.func === sandbox.scrapePage) return refusals.length ? Promise.reject(new Error(refusals.shift())) : Promise.resolve([{ result: page }]);
           if (o.func === sandbox.reviewCredit) { reviewed = o.args[0]; return Promise.resolve([{ result: answer }]); }
           if (o.func === sandbox.showToast) { toast = o.args[0]; toastOk = o.args[1]; credit = o.args[2]; }
           return Promise.resolve([]);
@@ -454,6 +455,21 @@ describe('capture', () => {
         expect(toastOk).toBe(false);
         expect(toast[0]).toMatch(/No image found/);
       }));
+
+  const LATE = 'Cannot access contents of the page. Extension manifest must request permission to access the respective host.';
+  test('a page Chrome refuses once, just after the click, is read again', () =>
+    run({}, { refusals: [LATE] }).then(({ files, toastOk }) => {
+      expect(files).toHaveLength(2);
+      expect(toastOk).toBe(true);
+    }));
+
+  test.each([['twice', [LATE, LATE]], ['for another reason', ['Cannot access a chrome:// URL']]])('a page Chrome refuses %s is reported', (_, refusals) =>
+    run({}, { refusals }).then(({ files, toast, toastOk }) => {
+      expect(files).toEqual([]);
+      expect(toastOk).toBe(false);
+      expect(toast[0]).toMatch(/can\u2019t be read \(Cannot access/);
+      expect(refusals).toEqual([]);
+    }));
 
   test('a page with no image and no license isn\'t asked about first', () =>
     run({}, { page: { title: 'Text only', url: 'https://a.example/', photographer: '', imageSrc: '' }, clicked: '', answer: null })
