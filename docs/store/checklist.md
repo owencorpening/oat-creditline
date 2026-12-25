@@ -6,7 +6,7 @@ Owen's steps, in order. The text to paste is in [listing.md](listing.md).
 
 | Item | Blocks the upload? | What it needs |
 | --- | --- | --- |
-| Two tests in Chrome | **Yes** | Step 2 |
+| The hand checks in Chrome | **Yes** | Step 2, shorter since `npm run test:chrome` |
 | Screenshots of 2.0 | **Yes**: the store requires at least one | Step 3 |
 | Limited Use sentence in PRIVACY.md | **Yes**: Chrome's policy asks for it | Step 4, your approval |
 | Listing video | No, it's optional | Not filmed or rendered. [recording-steps.md](../listing-video/recording-steps.md) |
@@ -22,21 +22,30 @@ If anything in `extension/` changes after that, run it again and repeat the test
 
 ## 2. Test that zip in Chrome
 
-PR #41 left both of these unchecked. Unzip into a new folder, then
-`chrome://extensions` → **Developer mode** → **Load unpacked**. Turn off any
-other copy of CreditLine first.
+`npm run test:chrome` now does much of this by itself, with the packed extension in a
+real Chromium. It uses copies of the sites' pages, made by us. So what's left for you is
+what only the live sites, Chrome's own menus and questions, and Google's apps can show.
+
+| Checked by the test, so not below any more | Still yours |
+| --- | --- |
+| The image and its `.json`: names, folder, contents. Saving again replaces both | That the live pages still look the way the test's copies do |
+| The credit form: what it shows, Escape saves nothing, Enter saves. No license typed gives `unknown` | |
+| "Log this image" saves the clicked photo in its largest size, once Chrome has passed on the click | That the right-click menu shows the item, and that choosing it gives access to the page |
+| Copy credit, as rich text and Markdown | How it looks pasted into Google Docs |
+| Article folders, the grouped list, Edit, Save corrected .json, both exports, checking a signed list, the settings | That Google Sheets opens the CSV well |
+| The credit inside a JPEG and a PNG, with the picture unchanged. Without site access, the image saves as usual and the option goes off | Chrome's question about site access |
+
+Unzip into a new folder, then `chrome://extensions` → **Developer mode** → **Load
+unpacked**. Turn off any other copy of CreditLine first.
 
 **A real capture**
 
 - [ ] On an Unsplash or Pexels photo page, right-click the photo → **Log this
       image**. The toast names the photographer and license, and
-      `~/Downloads/CreditLine/` has the image and a `.json` with the same name.
-      Open both: the image displays, and the record's details match the page.
-- [ ] Save the same photo again. The two files are replaced, with no "(1)" copies.
+      `~/Downloads/CreditLine/` has the image and a `.json` whose details match the page.
 - [ ] On a Wikimedia Commons file page, right-click the image → **Log this
-      image**. The "Check the credit before saving" form shows the creator and
-      license. **Cancel** saves nothing; doing it again with **Save** saves both.
-      The saved image is the original: its size matches the one on the page.
+      image**. The form shows the creator and license. **Save**: the saved image is the
+      original, and its size matches the one on the page.
 - [ ] On an Unsplash, a Pexels and a Pixabay search grid, right-click a photo →
       **Log this image**. The saved image is the photo you clicked, and larger
       than its preview.
@@ -44,15 +53,11 @@ other copy of CreditLine first.
       page and on a search grid, then use the toolbar button on the photo page. Each
       time the form says it needs an Unsplash+ subscription, and the record says
       `"license": "unsplash-plus"`. A free photo still saves without the form.
-- [ ] On a page that states no license, save without typing one. The record says
-      `"license": "unknown"`.
 
 **The credits list**
 
-- [ ] Right-click the toolbar button → **Credits list and current article**. Name an
-      article, save a photo, and check it lands in that subfolder and in the list.
-- [ ] **Edit** a row, then **Copy credit** and paste it into Google Docs. **Save corrected
-      .json**, and check it replaced the one beside the image.
+- [ ] Right-click the toolbar button → **Credits list and current article**. The list opens.
+- [ ] **Copy credit** on a row, and paste it into Google Docs.
 - [ ] **Export CSV**, then open it in Google Sheets (only LibreOffice was tried).
 
 **The credit inside the file**
@@ -60,8 +65,6 @@ other copy of CreditLine first.
 - [ ] In the options, tick **Also write the credit into the image file** and **Save**.
       Chrome asks for site access: say no, and the box unticks. Tick it again and say
       yes. Save an Unsplash photo; the toast says "Credit written into the file".
-- [ ] Take the access away in `chrome://extensions` → CreditLine → Details, and
-      save again. The image saves as usual, and the box is unticked.
 
 **With "Ask where to save each file" on**
 

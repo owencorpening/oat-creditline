@@ -5,6 +5,7 @@
   "main": "extension/background.js",
   "scripts": {
     "test": "jest",
+    "test:chrome": "node tests/chrome/extension.js",
     "package:extension": "sh scripts/package-extension.sh"
   },
   "repository": {

@@ -164,8 +164,11 @@ See [docs/competitors.md](docs/competitors.md) for a sourced comparison.
 ```bash
 npm ci
 npm test                  # Jest: the capture helpers, the page readers and the extension's service worker
+npm run test:chrome       # the packed extension in a real Chromium; once before: npx playwright install chromium
 npm run package:extension # writes dist/creditline-<version>.zip
 ```
+
+`npm run test:chrome` clicks the toolbar button on small local copies of the sites' pages and checks the files it saves, the copied credit, the credits list, both exports and the settings. No window opens, no site is visited, and it uses a temporary profile and Downloads folder. It needs `openssl`, `zip` and `unzip`. It can't click Chrome's own right-click menu or answer its permission question; [the checklist](docs/store/checklist.md) says what's left to check by hand.
 
 The Chrome Web Store listing video is recorded and rendered by `tools/record-listing.mjs` and `tools/render-listing-video.sh`; see [docs/listing-video/](docs/listing-video/recording-steps.md).
 

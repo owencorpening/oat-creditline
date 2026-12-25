@@ -4,6 +4,9 @@ New entries go under "Unreleased". `bin/release` moves them under the new versio
 
 ## Unreleased
 
+- Fixed: now and then a click gave "This page can't be read" on a page that could be, because Chrome's access to it came a moment late. CreditLine tries once more.
+- Fixed: on a page without an image or a stated license, the toolbar button asked you to check the credit, and only then said that there was no image. It says so at once.
+
 ## 2.0.0 (2026-12-25)
 
 CreditLine no longer uses a Google Sheet. Each capture is saved to a folder inside your Downloads, `Downloads/CreditLine` unless you choose another: the image, and beside it a small `.json` file with its source, photographer and license. That file is in the format [Draftsman](https://github.com/owencorpening/Draftsman)'s image folder reads, so answering `~/Downloads/CreditLine` when Draftsman asks where your images are is all the setup.

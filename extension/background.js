@@ -547,17 +547,31 @@ function savedLines(folder, files, cap) {
   return lines;
 }
 
+// Reads the page. Right after a click, Chrome now and then refuses the first
+// time, because the access that the click gives hasn't reached the page yet. So
+// that refusal is asked once more.
+function readPage(tabId, clickedSrc) {
+  var read = function () {
+    return chrome.scripting.executeScript({ target: { tabId: tabId }, func: scrapePage, args: [clickedSrc || ''] });
+  };
+  return read().catch(function (err) {
+    if (!/Cannot access contents of the page/.test(err.message)) throw err;
+    return new Promise(function (done) { setTimeout(done, 200); }).then(read);
+  });
+}
+
 function capture(tab, clickedSrc) {
   chrome.storage.local.get(DEFAULTS).then(function (settings) {
     var article = IAL.articleFolder(settings.article) || '';
     var folder = IAL.captureFolder(IAL.cleanFolder(settings.folder) || IAL.DEFAULT_FOLDER, article);
-    return chrome.scripting.executeScript({ target: { tabId: tab.id }, func: scrapePage, args: [clickedSrc || ''] })
+    return readPage(tab.id, clickedSrc)
       .then(function (results) {
         var page = (results && results[0] && results[0].result) || { title: tab.title, url: tab.url };
         return IAL.buildCapture(page, clickedSrc);
       })
       .then(function (cap) { return withEdit(cap, article); })
-      .then(function (cap) { return review(tab.id, cap); })
+      // Without an image there is nothing to save, so nothing to check either.
+      .then(function (cap) { return cap.imageSrc ? review(tab.id, cap) : cap; })
       .then(function (cap) {
         if (!cap) {
           // Cancelled: nothing to report as a success or a failure.
