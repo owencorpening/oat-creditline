@@ -6,7 +6,10 @@
   "scripts": {
     "test": "jest",
     "test:chrome": "node tests/chrome/extension.js",
-    "package:extension": "sh scripts/package-extension.sh"
+    "test:firefox": "sh scripts/package-firefox.sh && node tests/firefox/extension.js",
+    "package:extension": "sh scripts/package-extension.sh",
+    "package:firefox": "sh scripts/package-firefox.sh",
+    "lint:firefox": "sh scripts/lint-firefox.sh"
   },
   "repository": {
     "type": "git",

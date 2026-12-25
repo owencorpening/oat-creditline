@@ -171,4 +171,4 @@ async function open({ siteAccess = false } = {}) {
 // Stopped halfway: the exit tidies up, and Playwright ends its browser then.
 ['SIGINT', 'SIGTERM'].forEach(signal => process.on(signal, () => process.exit(1)));
 
-module.exports = { open, until, ROOT };
+module.exports = { open, serve, until, ROOT };
