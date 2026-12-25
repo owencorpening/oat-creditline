@@ -103,6 +103,7 @@ async function open({ siteAccess = false } = {}) {
     ctx = await chromium.launchPersistentContext(profile, {
       // The full Chromium: the smaller headless one has no extensions. Never with a window, whose copied text
       // would replace what is on your own clipboard.
+      handleSIGINT: false, handleSIGTERM: false, // see below
       channel: 'chromium', headless: true, ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 },
       ignoreDefaultArgs: ['--disable-extensions'],
       args: ['--enable-unsafe-extension-debugging', '--ignore-certificate-errors', `--host-resolver-rules=MAP * 127.0.0.1:${web.port}`]
@@ -117,7 +118,11 @@ async function open({ siteAccess = false } = {}) {
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
     const { id } = await cdp.send('Extensions.loadUnpacked', { path: dir });
     const worker = async () => ctx.serviceWorkers()[0] || ctx.waitForEvent('serviceworker');
-    await worker();
+    // Everything below needs it, so without it there is no point in going on.
+    await until('the extension\'s worker has started', async () => {
+      const [w] = ctx.serviceWorkers();
+      return w && w.evaluate(() => typeof capture === 'function' && typeof IAL === 'object' && typeof IALEmbed === 'object');
+    }, 10000);
 
     // A click on the toolbar button, with the access to the page that a real one gives.
     async function toolbar(page) {
@@ -162,5 +167,8 @@ async function open({ siteAccess = false } = {}) {
     throw e;
   }
 }
+
+// Stopped halfway: the exit tidies up, and Playwright ends its browser then.
+['SIGINT', 'SIGTERM'].forEach(signal => process.on(signal, () => process.exit(1)));
 
 module.exports = { open, until, ROOT };

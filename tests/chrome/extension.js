@@ -91,6 +91,7 @@ after(() => chrome && chrome.close());
 
 // Every test starts with no saved files, no list and no settings.
 afterEach(async () => {
+  if (!chrome) return;
   for (const page of chrome.ctx.pages().slice(1)) await page.close();
   await chrome.storage(() => chrome.storage.local.clear());
   fs.rmSync(chrome.downloads, { recursive: true, force: true });
