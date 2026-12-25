@@ -557,7 +557,8 @@ function capture(tab, clickedSrc) {
         return IAL.buildCapture(page, clickedSrc);
       })
       .then(function (cap) { return withEdit(cap, article); })
-      .then(function (cap) { return review(tab.id, cap); })
+      // Without an image there is nothing to save, so nothing to check either.
+      .then(function (cap) { return cap.imageSrc ? review(tab.id, cap) : cap; })
       .then(function (cap) {
         if (!cap) {
           // Cancelled: nothing to report as a success or a failure.

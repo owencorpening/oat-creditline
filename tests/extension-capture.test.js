@@ -454,6 +454,13 @@ describe('capture', () => {
         expect(toastOk).toBe(false);
         expect(toast[0]).toMatch(/No image found/);
       }));
+
+  test('a page with no image and no license isn\'t asked about first', () =>
+    run({}, { page: { title: 'Text only', url: 'https://a.example/', photographer: '', imageSrc: '' }, clicked: '', answer: null })
+      .then(({ reviewed, toast }) => {
+        expect(reviewed).toBeNull();
+        expect(toast[0]).toMatch(/No image found/);
+      }));
 });
 
 // The page markup below is made up around the image addresses, not copied from

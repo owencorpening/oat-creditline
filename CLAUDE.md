@@ -30,6 +30,7 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 ```bash
 npm ci
 npm test
+npm run test:chrome   # the packed extension in a real Chromium (tests/chrome/); CI runs it too
 npm run package:extension
 ```
 
