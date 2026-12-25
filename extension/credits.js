@@ -1,4 +1,4 @@
-/* global IAL */
+/* global IAL, SIGNED */
 // The credits page. Everything a web page supplied (titles, names, addresses)
 // is put in with textContent, never as HTML.
 var $ = function (id) { return document.getElementById(id); };
@@ -252,7 +252,7 @@ function draw() {
 function drawList() {
   drawChoices();
   var shown = shownRows();
-  $('export').disabled = $('clear').disabled = !shown.length;
+  $('export').disabled = $('export-signed').disabled = $('clear').disabled = !shown.length;
   var visible = $('unknown').checked ? shown.filter(function (r) { return !r.license; }) : shown;
   var list = $('list');
   list.textContent = '';
@@ -325,13 +325,60 @@ $('current').addEventListener('submit', function (e) {
 $('show').addEventListener('change', draw);
 $('unknown').addEventListener('change', draw);
 
-$('export').addEventListener('click', function () {
+// The name of an export of what "Show" covers.
+function exportName(end) {
   var show = $('show').value;
+  return 'credits' + (show === ALL ? '' : ' ' + articleName(show.slice(2))) + end;
+}
+
+function saveFile(text, type, name) {
   var a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([IAL.toCsv(shownRows())], { type: 'text/csv;charset=utf-8' }));
-  a.download = 'credits' + (show === ALL ? '' : ' ' + articleName(show.slice(2))) + '.csv';
+  a.href = URL.createObjectURL(new Blob([text], { type: type }));
+  a.download = name;
   a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+}
+
+$('export').addEventListener('click', function () {
+  saveFile(IAL.toCsv(shownRows()), 'text/csv;charset=utf-8', exportName('.csv'));
+});
+
+// --- The signed list ---
+
+function images(n) { return n + (n === 1 ? ' image' : ' images'); }
+
+$('export-signed').addEventListener('click', function () {
+  var out = IAL.exportRows(shownRows()), name = exportName(' signed.json');
+  note('Signing\u2026');
+  return SIGNED.browserKeys().then(function (keys) {
+    return Promise.all([SIGNED.signList(out, keys), SIGNED.keyFingerprint(keys)]);
+  }).then(function (done) {
+    saveFile(done[0], 'application/json', name);
+    note('Exported ' + images(out.length) + ', signed with this browser\u2019s key ' + done[1] + '.');
+  }).catch(function (e) { note('The signed list couldn\u2019t be made (' + e.message + ').', true); });
+});
+
+$('check').addEventListener('click', function () { $('check-file').click(); });
+
+$('check-file').addEventListener('change', function () {
+  var file = $('check-file').files[0];
+  if (!file) return;
+  return file.arrayBuffer().then(SIGNED.checkList).then(function (found) {
+    if (found.result === 'unreadable') {
+      return note('\u201c' + file.name + '\u201d isn\u2019t a signed list from CreditLine, or it\u2019s too damaged to check.', true);
+    }
+    if (found.result === 'changed') {
+      return note('\u201c' + file.name + '\u201d was changed after it was exported. The key it names is ' + found.fingerprint + '.', true);
+    }
+    // No key here yet, or no way to read it: the answer stands without it.
+    return SIGNED.savedKeys().then(function (keys) { return keys && SIGNED.keyFingerprint(keys); }).catch(function () { return null; }).then(function (own) {
+      var when = new Date(found.exportedAt);
+      note('\u201c' + file.name + '\u201d is unchanged since export: ' + images(found.count) + ', exported ' + (isNaN(when) ? found.exportedAt : when.toLocaleString()) +
+        ' by that computer\u2019s clock. Signed with key ' + found.fingerprint + (own === found.fingerprint ? ', this browser\u2019s own.' : ', not this browser\u2019s. Compare it with the key you expect.'));
+    });
+  }).catch(function (e) { note('The file couldn\u2019t be read (' + e.message + ').', true); }).then(function () {
+    $('check-file').value = ''; // so the same file can be checked again
+  });
 });
 
 $('clear').addEventListener('click', function () {

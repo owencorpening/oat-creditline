@@ -22,10 +22,11 @@ If you turn on **Also write the credit into the image file**, which is off by de
 
 The extension keeps these in Chrome's local extension storage on your computer, and sends them nowhere:
 
-- its settings: the name of that folder, the current article's name the format of copied credits, and whether credits are written into image files
+- its settings: the name of that folder, the current article's name, the format of copied credits, and whether credits are written into image files
 - the credits list: for each image you saved, its article, file name, title, creator and their link, license, page address, image address, the date, and when you last edited it
+- a signing key, made the first time you use **Export signed list**, which has no name or other details about you in it. CreditLine can sign with its private half but can't read it or send it. The public half goes into each signed list you export, so two lists from the same browser can be seen to belong together
 
-You can edit or delete a row, or delete an article's rows or the whole list on the credits page. Uninstalling the extension removes the list and the settings. The files it saved stay in your Downloads folder until you delete them. A CSV you export is an ordinary file in your downloads.
+You can edit or delete a row, or delete an article's rows or the whole list on the credits page. Uninstalling the extension removes the list, the settings and the key. The files it saved stay in your Downloads folder until you delete them. A CSV or signed list you export is an ordinary file in your downloads.
 
 **Copy credit** puts the credit on your clipboard when you press it. CreditLine never reads your clipboard.
 

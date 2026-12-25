@@ -600,11 +600,21 @@
     ['License', 'license'], ['License link', 'licenseUrl'], ['Source page', 'sourceUrl'], ['Image address', 'imageUrl'], ['Saved', 'savedAt'],
     // Added later, so at the end: existing columns don't move.
     ['Creator link', 'creatorUrl'], ['Edited', 'editedAt']];
+  function cells(row) {
+    return CSV_COLUMNS.map(function (c) { return c[1] === 'license' ? row.license || 'unknown' : row[c[1]]; });
+  }
+  // The rows as objects with the CSV's columns, all text, for the signed list.
+  function exportRows(rows) {
+    return rows.map(function (r) {
+      var out = {};
+      cells(r).forEach(function (value, i) { out[CSV_COLUMNS[i][0]] = String(value == null ? '' : value); });
+      return out;
+    });
+  }
+
   // Starts with a byte order mark, so accents are read as UTF-8.
   function toCsv(rows) {
-    return '\ufeff' + [CSV_COLUMNS.map(function (c) { return c[0]; })].concat(rows.map(function (r) {
-      return CSV_COLUMNS.map(function (c) { return c[1] === 'license' ? r.license || 'unknown' : r[c[1]]; });
-    })).map(function (cells) { return cells.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+    return '\ufeff' + [CSV_COLUMNS.map(function (c) { return c[0]; })].concat(rows.map(cells)).map(function (line) { return line.map(csvCell).join(','); }).join('\r\n') + '\r\n';
   }
 
   var api = {
@@ -651,6 +661,7 @@
     rowsFrom: rowsFrom,
     byArticle: byArticle,
     csvCell: csvCell,
+    exportRows: exportRows,
     toCsv: toCsv
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
