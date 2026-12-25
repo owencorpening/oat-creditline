@@ -556,6 +556,7 @@ function capture(tab, clickedSrc) {
         var page = (results && results[0] && results[0].result) || { title: tab.title, url: tab.url };
         return IAL.buildCapture(page, clickedSrc);
       })
+      .then(function (cap) { return withEdit(cap, article); })
       .then(function (cap) { return review(tab.id, cap); })
       .then(function (cap) {
         if (!cap) {
@@ -598,7 +599,8 @@ function save(tabId, cap, article, folder, format, how, extraLines) {
         return true;
       }
       return addToList(cap, article, folder, files).then(function (listed) {
-        var lines = savedLines(folder, files, cap).concat(extraLines, how.lines, listed ? [] : ['It couldn\u2019t be added to your credits list']);
+        var lines = savedLines(folder, files, cap).concat(extraLines, how.lines,
+          cap.editedAt ? ['Your edit in the credits list was kept'] : [], listed ? [] : ['It couldn\u2019t be added to your credits list']);
         notify(tabId, lines, true, creditButton(cap, format));
         return true;
       });
@@ -606,13 +608,32 @@ function save(tabId, cap, article, folder, format, how, extraLines) {
   });
 }
 
+// The capture with your corrections, when this image's row in this article was
+// edited on the credits page. They go into the new files and the copied credit
+// too. The row is under the larger version's address, or the shown one's when
+// the larger couldn't be downloaded.
+function withEdit(cap, article) {
+  if (!cap.imageSrc) return cap;
+  return Promise.all([cap.imageSrc, cap.shownSrc || cap.imageSrc].map(function (src) { return IAL.rowKey(article, src); }))
+    .then(function (keys) {
+      return chrome.storage.local.get(keys).then(function (stored) {
+        var row = keys.map(function (k) { return stored[k]; }).filter(function (r) { return r && r.editedAt; })[0];
+        return row ? IAL.keepEdit(cap, row) : cap;
+      });
+    }).catch(function () { return cap; });
+}
+
 // Adds the capture to the credits list, or updates its row. The files are
 // already saved, so a list that can't be written is reported, not fatal.
 function addToList(cap, article, folder, files) {
   return IAL.rowKey(article, cap.imageSrc).then(function (key) {
-    var row = {};
-    row[key] = IAL.creditRow(cap, article, folder, files, new Date());
-    return chrome.storage.local.set(row);
+    return IAL.withList(function () {
+      return chrome.storage.local.get(key).then(function (stored) {
+        var row = {};
+        row[key] = IAL.replaceRow(stored[key], IAL.creditRow(cap, article, folder, files, new Date()), cap);
+        return chrome.storage.local.set(row);
+      });
+    });
   }).then(function () { return true; }, function () { return false; });
 }
 

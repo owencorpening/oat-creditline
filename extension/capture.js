@@ -465,12 +465,99 @@
       file: files.image.slice(folder.length + 1),
       title: capture.title || '',
       creator: creator === 'UNKNOWN' ? '' : creator,
+      creatorUrl: webLink(capture.creatorUrl),
       license: isUnknown(capture) ? '' : String(capture.license).trim(),
       licenseUrl: webLink(capture.licenseUrl || ccLicenseLink(String(capture.license || ''))),
       sourceUrl: webLink(capture.url),
       imageUrl: webLink(capture.imageSrc),
       savedAt: (now || new Date()).toISOString()
     };
+  }
+
+  // --- Correcting a row ---
+
+  // What the credits page lets you change. Rows from before creatorUrl was kept
+  // don't have it: undefined there means "never recorded", '' means none.
+  var EDITABLE = ['title', 'creator', 'creatorUrl', 'license', 'licenseUrl', 'sourceUrl'];
+  var LINK_ERROR = 'Use a full address that starts with https:// or http://, or leave it empty.';
+
+  // Whether two versions of a row give the same credit.
+  function sameCredit(a, b) {
+    return EDITABLE.every(function (f) { return (a[f] || '') === (b[f] || ''); });
+  }
+
+  // The row with what was typed. { errors: { field: message } } when a link
+  // isn't http or https; else { row, changed }. A license link that was left as
+  // it was goes when the license changes, since it is the old license's; a
+  // Creative Commons license gets its own. The same for a creator emptied.
+  function editRow(row, typed, now) {
+    var next = {}, errors = {};
+    Object.keys(row).forEach(function (k) { next[k] = row[k]; });
+    ['title', 'creator', 'license'].forEach(function (f) { next[f] = String(typed[f] || '').replace(/\s+/g, ' ').trim(); });
+    ['creatorUrl', 'licenseUrl', 'sourceUrl'].forEach(function (f) {
+      var text = String(typed[f] || '').trim();
+      next[f] = webLink(text);
+      if (text && !next[f]) errors[f] = LINK_ERROR;
+    });
+    if (Object.keys(errors).length) return { errors: errors };
+
+    if (/^(unknown|manual check required)$/i.test(next.license)) next.license = '';
+    var pasted = ccLicenseName(next.license);
+    var kept = next.licenseUrl === (row.licenseUrl || '');
+    if (next.license !== (row.license || '') && kept) next.licenseUrl = pasted ? webLink(next.license) : '';
+    if (pasted) next.license = pasted;
+    if (!next.licenseUrl) next.licenseUrl = ccLicenseLink(next.license);
+    if (!next.creator && row.creator && next.creatorUrl === (row.creatorUrl || '')) next.creatorUrl = '';
+    if (!next.creatorUrl && row.creatorUrl === undefined) delete next.creatorUrl;
+
+    if (sameCredit(row, next)) return { row: row, changed: false };
+    next.editedAt = (now || new Date()).toISOString();
+    return { row: next, changed: true };
+  }
+
+  // A row as a capture, for creditToCopy and sidecar.
+  function captureFromRow(row) {
+    return {
+      title: row.title || '', photographer: row.creator || 'UNKNOWN', creatorUrl: row.creatorUrl || '',
+      license: row.license || 'MANUAL CHECK REQUIRED', licenseUrl: row.licenseUrl || '',
+      url: row.sourceUrl || '', imageSrc: row.imageUrl || ''
+    };
+  }
+
+  // A new capture of an image whose row was edited: the edit wins over what the
+  // page says. The name, and so the files' names, stays the page's.
+  function keepEdit(capture, row) {
+    var edit = captureFromRow(row), out = {};
+    Object.keys(capture).forEach(function (k) { out[k] = capture[k]; });
+    if (row.creatorUrl === undefined && row.creator === capture.photographer) edit.creatorUrl = capture.creatorUrl;
+    ['title', 'photographer', 'creatorUrl', 'license', 'licenseUrl'].forEach(function (k) { out[k] = edit[k]; });
+    if (edit.url) out.url = edit.url;
+    if (capture.licenseFrom !== 'site') out.licenseFrom = row.license ? 'your edit in the credits list' : '';
+    out.editedAt = row.editedAt;
+    return out;
+  }
+
+  // The new row for a capture, given the row it replaces. An edit made while the
+  // image was being saved isn't in the capture, so it is carried over here.
+  function replaceRow(old, row, capture) {
+    var editedAt = (old && old.editedAt) || capture.editedAt;
+    if (old && old.editedAt && old.editedAt !== capture.editedAt) EDITABLE.forEach(function (f) { row[f] = old[f]; });
+    if (editedAt) row.editedAt = editedAt;
+    return row;
+  }
+
+  // The corrected .json for a row: { filename (inside Downloads), json }.
+  function sidecarFromRow(row, version) {
+    var json = sidecar(captureFromRow(row), version, new Date(row.savedAt));
+    if (row.editedAt) json.editedAt = row.editedAt;
+    return { filename: row.folder + '/' + row.file.replace(/\.[^.]*$/, '') + '.json', json: json };
+  }
+
+  // Runs change() while no other credits page or save is changing the list, so
+  // reading a row and writing it back can't undo someone else's change.
+  function withList(change) {
+    var locks = typeof navigator !== 'undefined' && navigator.locks;
+    return locks ? locks.request('credits-list', change) : Promise.resolve().then(change);
   }
 
   // The address if it is http or https, else ''.
@@ -510,7 +597,9 @@
   }
 
   var CSV_COLUMNS = [['Article', 'article'], ['File', 'file'], ['Title', 'title'], ['Creator', 'creator'],
-    ['License', 'license'], ['License link', 'licenseUrl'], ['Source page', 'sourceUrl'], ['Image address', 'imageUrl'], ['Saved', 'savedAt']];
+    ['License', 'license'], ['License link', 'licenseUrl'], ['Source page', 'sourceUrl'], ['Image address', 'imageUrl'], ['Saved', 'savedAt'],
+    // Added later, so at the end: existing columns don't move.
+    ['Creator link', 'creatorUrl'], ['Edited', 'editedAt']];
   // Starts with a byte order mark, so accents are read as UTF-8.
   function toCsv(rows) {
     return '\ufeff' + [CSV_COLUMNS.map(function (c) { return c[0]; })].concat(rows.map(function (r) {
@@ -551,6 +640,14 @@
     rowKey: rowKey,
     creditRow: creditRow,
     webLink: webLink,
+    EDITABLE: EDITABLE,
+    sameCredit: sameCredit,
+    editRow: editRow,
+    captureFromRow: captureFromRow,
+    keepEdit: keepEdit,
+    replaceRow: replaceRow,
+    sidecarFromRow: sidecarFromRow,
+    withList: withList,
     rowsFrom: rowsFrom,
     byArticle: byArticle,
     csvCell: csvCell,

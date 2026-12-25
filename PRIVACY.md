@@ -23,9 +23,9 @@ If you turn on **Also write the credit into the image file**, which is off by de
 The extension keeps these in Chrome's local extension storage on your computer, and sends them nowhere:
 
 - its settings: the name of that folder, the current article's name the format of copied credits, and whether credits are written into image files
-- the credits list: for each image you saved, its article, file name, title, creator, license, page address, image address and the date
+- the credits list: for each image you saved, its article, file name, title, creator and their link, license, page address, image address, the date, and when you last edited it
 
-You can delete a row, an article's rows or the whole list on the credits page. Uninstalling the extension removes the list and the settings. The files it saved stay in your Downloads folder until you delete them. A CSV you export is an ordinary file in your downloads.
+You can edit or delete a row, or delete an article's rows or the whole list on the credits page. Uninstalling the extension removes the list and the settings. The files it saved stay in your Downloads folder until you delete them. A CSV you export is an ordinary file in your downloads.
 
 **Copy credit** puts the credit on your clipboard when you press it. CreditLine never reads your clipboard.
 

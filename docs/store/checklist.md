@@ -51,6 +51,8 @@ other copy of CreditLine first.
 
 - [ ] Right-click the toolbar button → **Credits list and current article**. Name an
       article, save a photo, and check it lands in that subfolder and in the list.
+- [ ] **Edit** a row, then **Copy credit** and paste it into Google Docs. **Save corrected
+      .json**, and check it replaced the one beside the image.
 - [ ] **Export CSV**, then open it in Google Sheets (only LibreOffice was tried).
 
 **The credit inside the file**

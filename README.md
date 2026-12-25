@@ -70,6 +70,9 @@ Right-click the toolbar button → **Credits list and current article** (also li
 
 - **Current article:** name the one you're working on, and new captures go to a folder with that name, such as `Downloads/CreditLine/Water Part XI/`. The name is cleaned to letters, numbers, spaces, `-`, `_` and `.`. With no article, files go where they always did.
 - **The list** shows every capture by article, with its creator, license, source and date. Unknown licenses are marked, and you can show only those. Saving the same image again in an article updates its row.
+- **Edit** corrects a saved credit: title, creator, creator link, license, license link and source page. The row then says when it was edited. Saving the same image again in that article keeps your edit, and puts it in the new files too.
+- **Copy credit** on a row copies it in the format you chose in the options.
+- **Save corrected .json** appears on an edited row. Editing changes only the list, not the `.json` beside the image or a credit already written into the image file. This button downloads a corrected `.json` over the old one; if you've moved the image, move the new file beside it.
 - **Export CSV** saves one article or everything, for LibreOffice, Google Sheets or Excel. A cell that starts with `=`, `+`, `-` or `@` gets an apostrophe in front, so it can't run as a formula.
 - **Deleting** a row or the whole list never touches your saved files.
 
