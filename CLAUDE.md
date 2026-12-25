@@ -22,6 +22,7 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 | `CHANGELOG.md` | New entries go here, under "Unreleased". `RELEASE_NOTES.md` is written from it by bin/release; don't edit that |
 | `bin/release` | Everything in a release up to the tag and the store upload, which are Owen's (README, "Releasing"). A new file that ships is added to `ZIP_FILES` there and to scripts/package-extension.sh. The lower half is the same in cheatsheets-vscode and riffkit; change the three together |
 | `scripts/package-extension.sh` | Store zip, `dist/creditline-<version>.zip` |
+| `scripts/package-firefox.sh`, `firefox/first.js` | The Firefox package, made from the store zip: another manifest, one more script, four sentences. Not published. Why each change: `docs/firefox-port.md` |
 | `docs/store/listing.md`, `docs/store/checklist.md` | The store listing's text, and Owen's upload steps |
 | `tools/record-listing.mjs`, `tools/render-listing-video.sh` | The store listing video (docs/listing-video/) |
 
@@ -31,6 +32,7 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 npm ci
 npm test
 npm run test:chrome   # the packed extension in a real Chromium (tests/chrome/); CI runs it too
+npm run test:firefox  # the Firefox package in a headless Firefox (tests/firefox/); not in CI
 npm run package:extension
 ```
 

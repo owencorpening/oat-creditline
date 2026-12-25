@@ -38,3 +38,15 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install chromium --no-shell
       - run: npm run test:chrome
+
+  # The Firefox package: made from the store zip, and Mozilla's own checks. docs/firefox-port.md
+  firefox-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run package:firefox
+      - run: npm run lint:firefox
