@@ -128,7 +128,7 @@ describe('where captures are saved', () => {
 
 describe('no Sheet', () => {
   test('nothing in the extension talks to a web app or a local server', () => {
-    ['background.js', 'capture.js', 'options.js', 'options.html', 'credits.js', 'credits.html'].forEach(f => {
+    ['background.js', 'capture.js', 'options.js', 'options.html', 'credits.js', 'signed.js', 'credits.html'].forEach(f => {
       const src = fs.readFileSync(ext(f), 'utf8');
       expect(src).not.toMatch(/script\.google|webAppUrl|token|localhost|Sheet/i);
     });
@@ -147,7 +147,7 @@ describe('extension package', () => {
 
   test('is a Manifest V3 extension whose files exist', () => {
     expect(manifest.manifest_version).toBe(3);
-    [manifest.background.service_worker, manifest.options_ui.page, 'capture.js', 'options.js']
+    [manifest.background.service_worker, manifest.options_ui.page, 'capture.js', 'options.js', 'credits.js', 'signed.js']
       .forEach(f => expect(fs.existsSync(ext(f))).toBe(true));
   });
 

@@ -15,5 +15,5 @@ mkdir -p dist
 out="$PWD/dist/creditline-$version.zip"
 rm -f "$out"
 cd extension
-zip -q -r -X "$out" manifest.json background.js capture.js embed.js options.html options.js credits.html credits.js icons
+zip -q -r -X "$out" manifest.json background.js capture.js embed.js options.html options.js credits.html credits.js signed.js icons
 echo "Wrote dist/creditline-$version.zip"

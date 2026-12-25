@@ -74,7 +74,7 @@ describe('CSV', () => {
 
 describe('the credits page', () => {
   // listeners: shared by pages that are open on the same stored list.
-  async function open(stored, { confirm = true, listeners = [], downloads } = {}) {
+  async function open(stored, { confirm = true, listeners = [], downloads, signed } = {}) {
     const errors = [];
     const dom = new JSDOM(src('credits.html'), { url: 'https://ext.example/credits.html', runScripts: 'outside-only', virtualConsole: new VirtualConsole().on('jsdomError', e => errors.push(e)) });
     const w = dom.window;
@@ -103,6 +103,7 @@ describe('the credits page', () => {
       get downloads() { if (downloads) return downloads; throw new Error('the page must not touch downloads'); },
     };
     w.eval(src('capture.js'));
+    w.SIGNED = signed;
     w.eval(src('credits.js'));
     const settle = () => new Promise(r => setTimeout(r, 10));
     await settle();
@@ -126,6 +127,38 @@ describe('the credits page', () => {
     await p.fire(p.$('unknown'), 'change');
     expect(p.trs()).toHaveLength(1);
     expect(p.text()).toMatch(/Mystery/);
+  });
+
+  test('the signed list: export covers "Show", and a check says what it found', async () => {
+    const SIGNED = require('../extension/signed');
+    const keys = await SIGNED.makeKeys(), print = await SIGNED.keyFingerprint(keys);
+    let own = null;
+    const p = await open(three(), { signed: { ...SIGNED, browserKeys: async () => (own = keys), savedKeys: async () => own } });
+    const until = async (re) => { for (let i = 0; i < 200 && !re.test(p.note()); i++) await new Promise(r => setTimeout(r, 10)); expect(p.note()).toMatch(re); };
+    const pick = (text, name = 'list.json') => {
+      Object.defineProperty(p.$('check-file'), 'files', { configurable: true, value: [{ name, arrayBuffer: async () => new TextEncoder().encode(text) }] });
+      return p.fire(p.$('check-file'), 'change');
+    };
+    p.$('show').value = 'a:One';
+    await p.fire(p.$('show'), 'change');
+    p.$('export-signed').click();
+    await until(/^Exported 2 images, signed with this browser’s key /);
+    expect(p.note()).toContain(print);
+    const text = p.calls.find(c => c[0] === 'blob')[1].text;
+    expect(JSON.parse(text).rows.map(r => r.Article)).toEqual(['One', 'One']);
+
+    await pick(text);
+    await until(/^“list.json” is unchanged since export: 2 images/);
+    expect(p.note()).toContain(print + ', this browser’s own.');
+    own = null;
+    await pick(text);
+    await until(/not this browser’s/);
+    await pick(text.replace('Mystery', 'Solved'));
+    await until(/^“list.json” was changed after it was exported\. The key it names is ([0-9a-f]{4} ?){4}\.$/);
+    expect(p.$('note').className).toBe('bad');
+    await pick('{}', '<b>x</b>.json');
+    await until(/^“<b>x<\/b>.json” isn’t a signed list/);
+    expect(p.$('note').children).toHaveLength(0);
   });
 
   test('page text is never HTML, and only web addresses are links', async () => {

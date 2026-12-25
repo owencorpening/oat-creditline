@@ -74,6 +74,7 @@ Right-click the toolbar button → **Credits list and current article** (also li
 - **Copy credit** on a row copies it in the format you chose in the options.
 - **Save corrected .json** appears on an edited row. Editing changes only the list, not the `.json` beside the image or a credit already written into the image file. This button downloads a corrected `.json` over the old one; if you've moved the image, move the new file beside it.
 - **Export CSV** saves one article or everything, for LibreOffice, Google Sheets or Excel. A cell that starts with `=`, `+`, `-` or `@` gets an apostrophe in front, so it can't run as a formula.
+- **Export signed list** saves the same rows as a `.json` file that shows if anyone changed it afterwards, and **Check a signed list** tells you, without a network. The key is made in this browser and can't be taken out of it; removing the extension deletes it. A list that checks out hasn't changed since a browser with that key exported it. It doesn't show who that was, that the time is right or that a license is valid. [What exactly is signed, and how to check it with `openssl`](docs/signed-list.md)
 - **Deleting** a row or the whole list never touches your saved files.
 
 Only captures made with this version are listed; earlier files aren't read.
@@ -138,7 +139,7 @@ Draftsman's local image folder reads these files as they are. When it asks where
 ## Security and privacy
 
 - CreditLine asks for no access to any website when you install it: it reads the tab you click in (`activeTab`), and nothing else. Only the option to write the credit into image files asks for more, when you turn it on
-- It has no server and sends nothing; its settings (the folder, the current article and the credit's format) and the credits list stay in this browser. **Copy credit** writes to your clipboard and never reads it
+- It has no server and sends nothing; its settings (the folder, the current article and the credit's format), the credits list and the key for signed lists stay in this browser. **Copy credit** writes to your clipboard and never reads it
 - Treat the saved `.json` files like any download: they hold the addresses of the pages you saved images from
 
 ## Permissions and why
