@@ -374,6 +374,84 @@ check('the signed list checks out with openssl and on the page, and a changed co
   await until('changed', async () => (await list.textContent('#note')).includes('was changed after it was exported'));
 });
 
+check('the signing key: the same next time, and said when it is lost, damaged or can\'t be saved', async () => {
+  let list = await fillList();
+  const KEY = '([0-9a-f]{4}(?: [0-9a-f]{4}){3})';
+  const files = () => chrome.saved().filter(n => /signed.*\.json$/.test(n)).length;
+  // Exports, and gives what the page said, once it matches.
+  const exported = async (what, re) => {
+    await list.evaluate(() => { document.getElementById('note').textContent = ''; });
+    await list.click('#export-signed');
+    return until(what, async () => (await list.textContent('#note')).match(re));
+  };
+  const same = new RegExp(`signed with this browser’s key ${KEY}\\.$`);
+  const another = new RegExp(`signed with a new key ${KEY}\\. This browser’s earlier key ${KEY} is lost or damaged`);
+  // Puts something else where the key is: half of another key, or no key at all.
+  const spoil = how => list.evaluate(how => new Promise((done, fail) => {
+    const open = indexedDB.open('creditline-signing', 1);
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('keys', 'readwrite'), store = tx.objectStore('keys');
+      store.get('signing').onsuccess = e => {
+        store.put(how === 'half' ? { privateKey: e.target.result.privateKey, publicKey: window.extraKeys.publicKey } : { privateKey: 'x' }, 'signing');
+      };
+      tx.oncomplete = () => { open.result.close(); done(); };
+      tx.onabort = () => fail(tx.error);
+    };
+  }), how);
+  const forget = () => list.evaluate(() => new Promise((done, fail) => {
+    const gone = indexedDB.deleteDatabase('creditline-signing');
+    gone.onsuccess = () => done();
+    gone.onerror = gone.onblocked = () => fail(new Error('still there'));
+  }));
+
+  let [, print] = await exported('a first key', same);
+  await list.close();
+  list = await chrome.extensionPage('credits.html');
+  assert.equal((await exported('the same key', same))[1], print);
+
+  await list.evaluate(async () => { window.extraKeys = await SIGNED.makeKeys(); });
+  const ways = {
+    lost: forget,
+    'not a key': () => spoil('none'),
+    'half of another key': () => spoil('half'),
+    'a database without its store': async () => {
+      await forget();
+      await list.evaluate(() => new Promise(done => {
+        const open = indexedDB.open('creditline-signing', 1);
+        open.onsuccess = () => { open.result.close(); done(); };
+      }));
+    }
+  };
+  for (const [name, damage] of Object.entries(ways)) {
+    await damage();
+    const [, now, before] = await exported(name, another);
+    assert.equal(before, print, name);
+    assert.notEqual(now, print, name);
+    assert.equal((await exported(name + ', and kept', same))[1], now);
+    print = now;
+  }
+
+  // The key can't be saved: no file, and no key that is used but not kept. (Chromium doesn't limit an extension's
+  // space on request, so the write is stopped here. tests/credits-list.test.js has the words for a full disk.)
+  await forget();
+  const count = files();
+  await list.evaluate(() => {
+    window.realPut = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function () { this.transaction.abort(); };
+  });
+  await exported('it can\'t be saved', /nothing was exported \(the key couldn’t be read or saved\)/);
+  assert.equal(await list.evaluate(() => SIGNED.savedKeys()), null);
+  await list.evaluate(() => { IDBObjectStore.prototype.put = window.realPut; });
+  assert.equal(files(), count, 'nothing was exported');
+  await exported('it can again', another);
+
+  // Two pages at once keep one key.
+  await forget();
+  const prints = await list.evaluate(() => Promise.all([SIGNED.browserKeys(), SIGNED.browserKeys()].map(k => k.then(SIGNED.keyFingerprint))));
+  assert.equal(prints[0], prints[1]);
+});
+
 check('settings: a new folder and credit format are kept and used, and a bad folder is refused', async () => {
   const options = await chrome.extensionPage('options.html');
   assert.equal(await options.inputValue('#folder'), 'CreditLine');

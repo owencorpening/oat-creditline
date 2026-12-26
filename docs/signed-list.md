@@ -21,7 +21,7 @@ For comparison: Image Witness says it exports its log as "a SHA-256 signed zip b
 
 - It's made the first time you use **Export signed list**, and kept in this browser's storage for the extension. There's one for each browser profile.
 - The browser is told never to hand out the private half, not even to CreditLine: it can sign with it, but can't read it or save it. It's sent nowhere. Someone who controls your computer could still use it.
-- **Removing the extension deletes it**, and so does deleting the browser profile. There's no backup. Another computer or profile makes its own. Lists you already exported can still be checked, because the public half is in each file; new ones will have another fingerprint.
+- **Removing the extension deletes it**, and so does deleting the browser profile. There's no backup. A browser can also lose it, for example when the disk is full. The next export then makes a new key and says so, with the old fingerprint. Another computer or profile makes its own. Lists you already exported can still be checked, because the public half is in each file; new ones will have another fingerprint.
 - The **fingerprint** is a short name for the key, such as `3f9a 1c20 77de 04b1`. Two lists with the same one were signed by the same browser profile.
 
 ## Checking a list
@@ -32,7 +32,7 @@ On the credits page of any CreditLine, **Check a signed list** and pick the file
 - **Changed**: at least one character differs from what was exported, or the key or signature was replaced
 - **Not a signed list**, or one too damaged to check
 
-Even a harmless change counts, such as an editor that saves it with other line endings or spacing. Keep the file as it came.
+Even a harmless change counts, such as an editor that saves it with other line endings or spacing. LibreOffice does it by opening and saving the file: it adds a mark at the start. Keep the file as it came.
 
 ## What exactly is signed
 
@@ -65,13 +65,16 @@ With `sed`, `openssl` and `sha256sum`, for a list named `list.json`:
 
 ```bash
 sed '/^  "signature": /,$d' list.json > signed-part
-sed -n 's/^  "signature": "\(.*\)"$/\1/p' list.json | openssl base64 -d -A > signature.bin
-sed -n 's/^  "publicKey": "\(.*\)",$/\1/p' list.json | openssl base64 -d -A > key.der
+sed '1,/^  "signature": /d' list.json > after-signature
+sed -n 's/^  "signature": "\([A-Za-z0-9+/=]*\)"$/\1/p' list.json | openssl base64 -d -A > signature.bin
+sed -n 's/^  "publicKey": "\([A-Za-z0-9+/=]*\)",$/\1/p' list.json | openssl base64 -d -A > key.der
 
 openssl pkey -pubin -inform DER -in key.der -out key.pem
-openssl dgst -sha256 -verify key.pem -signature signature.bin signed-part
+echo '}' | cmp - after-signature && openssl dgst -sha256 -verify key.pem -signature signature.bin signed-part
 
 sha256sum key.der | cut -c1-16    # the fingerprint, without its spaces
 ```
 
-`openssl` answers `Verified OK`, or `Verification failure` for a changed list. On a Mac, use `shasum -a 256` for `sha256sum`.
+Only `Verified OK` means unchanged. A changed list gets `Verification failure`, an error about the key or the signature, or a line from `cmp`. `cmp` makes sure that only the closing `}` comes after the signature: nothing there is signed, and a program that reads the file could take rows from it.
+
+On a Mac, use `shasum -a 256` for `sha256sum`. We run these commands on Linux, in the tests. They haven't been run on a Mac.

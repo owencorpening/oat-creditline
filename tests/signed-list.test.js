@@ -15,13 +15,15 @@ const made = (title, creator, license = 'CC BY 4.0') => IAL.creditRow({ title, p
 const ROWS = IAL.exportRows([
   made('Harbor', 'Ann'),
   made('港の夕暮れ "dusk"\nline two', 'Zoë Ångström', 'MANUAL CHECK REQUIRED'),
-  made('=1+1 مرفأ 🌅 \u2028 \ud800', 'Иван')
+  made('=1+1 مرفأ 🌅 \u2028 \ud800', 'Иван'),
+  made('Dunes', 'Smith, "Bo"\r\nمريم 👩‍👩‍👧 O\'Neil')
 ]);
 
-let keys, other, text;
+let keys, other, text, otherList; // otherList: signed with the same key
 beforeAll(async () => {
   [keys, other] = await Promise.all([SIGNED.makeKeys(), SIGNED.makeKeys()]);
   text = await SIGNED.signList(ROWS, keys, NOW);
+  otherList = await SIGNED.signList(ROWS.slice(1), keys, NOW);
 });
 const lines = () => text.split('\n');
 const swapLine = (t, name, from) => t.replace(new RegExp(`^  "${name}": .*$`, 'm'), () => from.match(new RegExp(`^  "${name}": .*$`, 'm'))[0]);
@@ -29,7 +31,7 @@ const swapLine = (t, name, from) => t.replace(new RegExp(`^  "${name}": .*$`, 'm
 test('an untouched list is unchanged, in any language', async () => {
   const print = await SIGNED.keyFingerprint(keys);
   expect(print).toMatch(/^([0-9a-f]{4} ){3}[0-9a-f]{4}$/);
-  expect(await check(text)).toEqual({ result: 'unchanged', fingerprint: print, exportedAt: '2026-12-24T18:00:00.000Z', count: 3 });
+  expect(await check(text)).toEqual({ result: 'unchanged', fingerprint: print, exportedAt: '2026-12-24T18:00:00.000Z', count: 4 });
   expect(JSON.parse(text).rows).toEqual(ROWS);
   expect(JSON.parse(text).rows[1]).toMatchObject({ Title: '港の夕暮れ "dusk"\nline two', Creator: 'Zoë Ångström', License: 'unknown' });
   expect(await check(await SIGNED.signList([], keys, NOW))).toMatchObject({ result: 'unchanged', count: 0 });
@@ -47,8 +49,7 @@ test('two lists from one browser have the same fingerprint, another browser\'s d
   expect(theirs.fingerprint).not.toBe(again.fingerprint);
 });
 
-describe('changed', () => {
-  const cases = {
+const CHANGES = {
     'a cell': () => text.replace('CC BY 4.0', 'CC BY 3.0'),
     'a letter that looks the same': () => text.replace('Иван', 'Ивaн'),
     'a removed row': () => lines().filter((l, i) => i !== 6).join('\n'),
@@ -61,9 +62,14 @@ describe('changed', () => {
     'something after the signature': () => text + '\n',
     'a second set of rows after the signature': () => text.replace(/"\n\}\n$/, '",\n  "rows": []\n}\n'),
     'an emptied signature': () => text.replace(/("signature": ").*"/, '$1"'),
-    'a cut signature': () => text.replace(/("signature": ".{40}).*"/, '$1"')
-  };
-  test.each(Object.entries(cases))('%s', async (name, change) => {
+    'a cut signature': () => text.replace(/("signature": ".{40}).*"/, '$1"'),
+    'rows after the signature, which a reader would take': () => text.replace(/"\n\}\n$/, '"\n  ,"rows": [{"Title": "Forged"}]\n}\n'),
+    'rows on the signature\'s own line': () => text.replace(/"\n\}\n$/, '", "rows": [{"Title": "Forged"}], "z": "z"\n}\n'),
+    'a signature from another list': () => swapLine(text, 'signature', otherList)
+};
+
+describe('changed', () => {
+  test.each(Object.entries(CHANGES))('%s', async (name, change) => {
     const now = change();
     expect(now).not.toBe(text);
     expect((await check(now)).result).toBe('changed');
@@ -91,23 +97,47 @@ test('the private key can\'t be read out', async () => {
   await expect(crypto.subtle.exportKey('jwk', keys.privateKey)).rejects.toThrow();
 });
 
-const tools = ['sh', 'sed', 'openssl', 'sha256sum'].every(t => !spawnSync('sh', ['-c', `command -v ${t}`]).status);
-(tools ? test : test.skip)('the commands in docs/signed-list.md agree', async () => {
+const have = names => names.every(t => !spawnSync('sh', ['-c', `command -v ${t}`]).status);
+describe('the commands in docs/signed-list.md, as written', () => {
+  const it = have(['sh', 'sed', 'cmp', 'openssl', 'sha256sum']) ? test : test.skip;
   const commands = file('docs/signed-list.md').match(/```bash\n([\s\S]*?)```/)[1];
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signed-list-'));
+  let dir;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signed-list-')); });
+  afterEach(() => { fs.rmSync(dir, { recursive: true }); });
   const run = t => {
     fs.writeFileSync(path.join(dir, 'list.json'), t);
     const r = spawnSync('sh', ['-c', commands], { cwd: dir, encoding: 'utf8' });
     return r.stdout + r.stderr;
   };
-  try {
-    const good = run(text);
-    expect(good).toMatch(/Verified OK/);
-    expect(good.trim().split('\n').pop()).toBe((await SIGNED.keyFingerprint(keys)).replace(/ /g, ''));
-    expect(run(text.replace('CC BY 4.0', 'CC BY 3.0'))).toMatch(/Verification failure/);
-  } finally {
-    fs.rmSync(dir, { recursive: true });
-  }
+
+  it('an untouched list passes, with the fingerprint the page shows', async () => {
+    const answer = run(text);
+    expect(answer).toMatch(/^Verified OK$/m);
+    expect(answer.trim().split('\n').pop()).toBe((await SIGNED.keyFingerprint(keys)).replace(/ /g, ''));
+  });
+
+  // In the folder of a list that passed, so files left from that one can't help.
+  it.each(Object.entries(CHANGES))('%s', async (name, change) => {
+    expect(run(text)).toMatch(/Verified OK/);
+    const now = change();
+    expect(run(now)).not.toMatch(/Verified OK/);
+    expect((await check(now)).result).not.toBe('unchanged');
+  });
+
+  (have(['soffice']) ? it : test.skip)('opened and saved by LibreOffice', async () => {
+    const list = path.join(dir, 'opened.json'), out = path.join(dir, 'out');
+    fs.writeFileSync(list, text);
+    execFileSync('soffice', [`-env:UserInstallation=file://${dir}/profile`, '--headless', '--infilter=Text (encoded):UTF8',
+      '--convert-to', 'txt:Text (encoded):UTF8', '--outdir', out, list], { stdio: 'ignore', timeout: 50000 });
+    const saved = fs.readFileSync(path.join(out, 'opened.txt'));
+    expect(saved.toString('utf8')).toContain('Zoë Ångström'); // it is the list
+    expect(run(saved)).not.toMatch(/Verified OK/);
+    expect((await check(saved)).result).toBe('changed');
+  }, 60000);
+});
+
+test('a key whose halves don\'t belong together never gives a list', async () => {
+  await expect(SIGNED.signList(ROWS, { privateKey: keys.privateKey, publicKey: other.publicKey }, NOW)).rejects.toThrow(/key/);
 });
 
 test('nothing on the page says proof, verified or legal, and nothing is sent', () => {

@@ -351,11 +351,19 @@ $('export-signed').addEventListener('click', function () {
   var out = IAL.exportRows(shownRows()), name = exportName(' signed.json');
   note('Signing\u2026');
   return SIGNED.browserKeys().then(function (keys) {
-    return Promise.all([SIGNED.signList(out, keys), SIGNED.keyFingerprint(keys)]);
+    return Promise.all([SIGNED.signList(out, keys), SIGNED.keyFingerprint(keys), chrome.storage.local.get({ signedWith: '' })]);
   }).then(function (done) {
+    var print = done[1], before = done[2].signedWith;
     saveFile(done[0], 'application/json', name);
-    note('Exported ' + images(out.length) + ', signed with this browser\u2019s key ' + done[1] + '.');
-  }).catch(function (e) { note('The signed list couldn\u2019t be made (' + e.message + ').', true); });
+    note('Exported ' + images(out.length) + ', signed with ' + (before && before !== print
+      ? 'a new key ' + print + '. This browser\u2019s earlier key ' + before + ' is lost or damaged. Tell anyone who compares the two.'
+      : 'this browser\u2019s key ' + print + '.'));
+    // The browser can lose the key, when the disk is full for one. This is how the next export notices.
+    if (before !== print) return chrome.storage.local.set({ signedWith: print }).catch(function () {});
+  }).catch(function (e) {
+    note('The signed list couldn\u2019t be made, so nothing was exported (' + (e && e.name === 'QuotaExceededError'
+      ? 'there\u2019s no space left to keep its key: free some on this computer, then try again' : e && e.message || 'the key couldn\u2019t be read or saved') + ').', true);
+  });
 });
 
 $('check').addEventListener('click', function () { $('check-file').click(); });
@@ -370,11 +378,12 @@ $('check-file').addEventListener('change', function () {
     if (found.result === 'changed') {
       return note('\u201c' + file.name + '\u201d was changed after it was exported. The key it names is ' + found.fingerprint + '.', true);
     }
-    // No key here yet, or no way to read it: the answer stands without it.
-    return SIGNED.savedKeys().then(function (keys) { return keys && SIGNED.keyFingerprint(keys); }).catch(function () { return null; }).then(function (own) {
+    // No key here yet (null), or no way to read it (undefined): the answer stands without it.
+    return SIGNED.savedKeys().then(function (keys) { return keys && SIGNED.keyFingerprint(keys); }).catch(function () {}).then(function (own) {
       var when = new Date(found.exportedAt);
       note('\u201c' + file.name + '\u201d is unchanged since export: ' + images(found.count) + ', exported ' + (isNaN(when) ? found.exportedAt : when.toLocaleString()) +
-        ' by that computer\u2019s clock. Signed with key ' + found.fingerprint + (own === found.fingerprint ? ', this browser\u2019s own.' : ', not this browser\u2019s. Compare it with the key you expect.'));
+        ' by that computer\u2019s clock. Signed with key ' + found.fingerprint + (own === found.fingerprint ? ', this browser\u2019s own.'
+          : (own === undefined ? '. This browser\u2019s own key couldn\u2019t be read.' : ', not this browser\u2019s.') + ' Compare it with the key you expect.'));
     });
   }).catch(function (e) { note('The file couldn\u2019t be read (' + e.message + ').', true); }).then(function () {
     $('check-file').value = ''; // so the same file can be checked again
