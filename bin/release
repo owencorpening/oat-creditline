@@ -8,6 +8,8 @@ BASE=master
 OUT=dist                 # git-ignored folder in the checkout for the finished package
 VERSION_LIKE="2.0.0"
 MAX_ZIP=100000           # bytes; 2.0.0 is about 38 KB
+MAX_NAME=75              # characters; Chrome's limits, docs/store/listing.md
+MAX_DESCRIPTION=132
 DASHBOARD="https://chrome.google.com/webstore/devconsole"
 
 # What the zip holds. A new file that should ship is added here and in scripts/package-extension.sh.
@@ -37,7 +39,11 @@ current_version() {
   node -e '
     const read = (f) => JSON.parse(require("fs").readFileSync(f, "utf8")), lock = read("package-lock.json");
     const all = [read("extension/manifest.json").version, read("package.json").version, lock.version, lock.packages[""].version];
-    console.log(new Set(all).size === 1 ? all[0] : all.join(" / "));'
+    if (new Set(all).size > 1) {
+      console.error("\nbin/release: the versions in extension/manifest.json, package.json and package-lock.json (twice) don\x27t agree: " + all.join(", ") + ".");
+      process.exit(1);
+    }
+    console.log(all[0]);'
 }
 set_version() {
   V="$1" node -e '
@@ -75,6 +81,17 @@ files_used() {
     console.log([...seen].join("\n"));' extension
 }
 
+# The two store fields that come from the zip and have a published limit.
+check_store_fields() {
+  local long
+  long=$(unzip -p "$ZIP" manifest.json | node -e '
+    const m = JSON.parse(require("fs").readFileSync(0, "utf8")), [name, description] = process.argv.slice(1).map(Number);
+    for (const [what, text, most] of [["name", m.name, name], ["short description", m.description, description]])
+      if ([...text].length > most) console.log(`The ${what} is ${[...text].length} characters; the store takes ${most}.`);' "$MAX_NAME" "$MAX_DESCRIPTION")
+  [[ -z "$long" ]] || fail "$long"$'\n'"Shorten it in extension/manifest.json and docs/store/listing.md."
+  ok "the name and short description fit the store's limits"
+}
+
 check_package() {
   local inside unused
   unzip -Z1 "$ZIP" | grep -v '/$' > "$TMP/files"
@@ -86,6 +103,7 @@ check_package() {
   inside=$(unzip -p "$ZIP" manifest.json | node -p 'JSON.parse(require("fs").readFileSync(0)).version')
   [[ "$inside" == "$VERSION" ]] || fail "the zip says version $inside, not $VERSION."
   ok "version $inside inside the package"
+  check_store_fields
   keep "$ZIP" "$MAX_ZIP"
 }
 
@@ -201,7 +219,8 @@ need() { command -v "$1" > /dev/null || fail "$1 is needed and isn't installed.$
 
 finish() {
   local status=$?
-  trap - EXIT INT TERM
+  trap - EXIT
+  trap '' INT TERM  # a second Ctrl+C must not stop the clean-up
   cd "$ROOT" 2> /dev/null || true
   if [[ -n "$WORK" && -d "$WORK" ]]; then git worktree remove --force "$WORK" 2> /dev/null || true; fi
   if [[ -n "$TMP" ]]; then rm -rf "$TMP"; git worktree prune; fi

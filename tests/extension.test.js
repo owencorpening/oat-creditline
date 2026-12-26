@@ -160,7 +160,7 @@ describe('extension package', () => {
   });
 
   test('the store zip holds every file the extension uses', () => {
-    const line = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'package-extension.sh'), 'utf8').match(/^zip .*$/m)[0];
+    const line = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'package-extension.sh'), 'utf8').match(/cp -R manifest\.json .*$/m)[0];
     fs.readdirSync(ext('.')).filter(f => f !== 'README.md').forEach(f => expect(line.split(' ')).toContain(f));
   });
 

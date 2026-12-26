@@ -19,6 +19,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # bin/release in throwaway clones, with a stand-in for GitHub; about 15 seconds.
+      - run: npm run test:release
 
   # The packed extension in a real Chromium, on local pages (tests/chrome/).
   chrome:
