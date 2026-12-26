@@ -5,6 +5,7 @@
   "main": "extension/background.js",
   "scripts": {
     "test": "jest",
+    "test:release": "bash tests/release.test.sh",
     "test:chrome": "node tests/chrome/extension.js",
     "test:firefox": "sh scripts/package-firefox.sh && node tests/firefox/extension.js",
     "package:extension": "sh scripts/package-extension.sh",
