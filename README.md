@@ -167,6 +167,8 @@ npm test                  # Jest: the capture helpers, the page readers and the 
 npm run test:chrome       # the packed extension in a real Chromium; once before: npx playwright install chromium
 npm run package:extension # writes dist/creditline-<version>.zip
 npm run package:firefox   # the same, then dist/creditline-<version>-firefox.zip
+npm run package:edge      # dist/creditline-<version>-edge.zip, for Edge Add-ons; leaves the Chrome zip alone
+npm run test:edge-package # that package in the same Chromium, not in Edge
 npm run lint:firefox      # Mozilla's checks on that package
 npm run test:firefox      # that package in a headless Firefox
 ```
@@ -174,6 +176,8 @@ npm run test:firefox      # that package in a headless Firefox
 `npm run test:chrome` clicks the toolbar button on small local copies of the sites' pages and checks the files it saves, the copied credit, the credits list, both exports and the settings. No window opens, no site is visited, and it uses a temporary profile and Downloads folder. It needs `openssl`, `zip` and `unzip`. It can't click Chrome's own right-click menu or answer its permission question; [the checklist](docs/store/checklist.md) says what's left to check by hand.
 
 CreditLine also works in Firefox, from a package made from the same files. It isn't published: [docs/firefox-port.md](docs/firefox-port.md) says what works, what differs and what wasn't checked. `npm run test:firefox` does use Firefox's own right-click menu.
+
+For Microsoft Edge, [docs/store/edge/](docs/store/edge/checklist.md) has the store text, the privacy answers and the steps. Nothing is submitted, and nobody has tried CreditLine in Edge yet.
 
 The Chrome Web Store listing video is recorded and rendered by `tools/record-listing.mjs` and `tools/render-listing-video.sh`; see [docs/listing-video/](docs/listing-video/recording-steps.md).
 

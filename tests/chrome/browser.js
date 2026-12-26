@@ -63,11 +63,13 @@ async function serve(root) {
 }
 
 // The files the store gets: the packaging script, run on a copy so the zip in dist/ is left alone.
+// CREDITLINE_PACKAGE=edge takes the package for Edge Add-ons instead, in the same Chromium: Edge itself isn't used.
 function unpackZip(root) {
   const copy = path.join(root, 'copy');
   fs.cpSync(path.join(ROOT, 'extension'), path.join(copy, 'extension'), { recursive: true });
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(copy, 'scripts'), { recursive: true });
-  execFileSync('sh', ['scripts/package-extension.sh'], { cwd: copy, stdio: 'ignore' });
+  const script = process.env.CREDITLINE_PACKAGE === 'edge' ? 'scripts/package-edge.sh' : 'scripts/package-extension.sh';
+  execFileSync('sh', [script], { cwd: copy, stdio: 'ignore' });
   const [zip] = fs.readdirSync(path.join(copy, 'dist'));
   execFileSync('unzip', ['-q', path.join(copy, 'dist', zip), '-d', path.join(root, 'extension')]);
   return path.join(root, 'extension');

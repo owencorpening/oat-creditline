@@ -9,6 +9,8 @@
     "test:firefox": "sh scripts/package-firefox.sh && node tests/firefox/extension.js",
     "package:extension": "sh scripts/package-extension.sh",
     "package:firefox": "sh scripts/package-firefox.sh",
+    "package:edge": "sh scripts/package-edge.sh",
+    "test:edge-package": "CREDITLINE_PACKAGE=edge node tests/chrome/extension.js",
     "lint:firefox": "sh scripts/lint-firefox.sh"
   },
   "repository": {
