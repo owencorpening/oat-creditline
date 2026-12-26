@@ -74,10 +74,14 @@ describe('CSV', () => {
 
 describe('the credits page', () => {
   // listeners: shared by pages that are open on the same stored list.
+  // Closed after each test: a page's own timers would keep Jest waiting.
+  const windows = [];
+  afterEach(() => { windows.splice(0).forEach(w => w.close()); });
   async function open(stored, { confirm = true, listeners = [], downloads, signed } = {}) {
     const errors = [];
     const dom = new JSDOM(src('credits.html'), { url: 'https://ext.example/credits.html', runScripts: 'outside-only', virtualConsole: new VirtualConsole().on('jsdomError', e => errors.push(e)) });
     const w = dom.window;
+    windows.push(w);
     const calls = [];
     w.confirm = (m) => { calls.push(['confirm', m]); return confirm; };
     w.TextEncoder = TextEncoder;
@@ -159,6 +163,45 @@ describe('the credits page', () => {
     await pick('{}', '<b>x</b>.json');
     await until(/^“<b>x<\/b>.json” isn’t a signed list/);
     expect(p.$('note').children).toHaveLength(0);
+  });
+
+  test('the signed list: a new key is said, and nothing is exported without one', async () => {
+    const SIGNED = require('../extension/signed');
+    const [first, second] = await Promise.all([SIGNED.makeKeys(), SIGNED.makeKeys()]);
+    const [was, now] = await Promise.all([first, second].map(SIGNED.keyFingerprint));
+    let give = async () => first;
+    const p = await open(three(), { signed: { ...SIGNED, browserKeys: () => give(), savedKeys: async () => { throw new Error('no'); } } });
+    const exported = async (re) => {
+      p.$('export-signed').click();
+      for (let i = 0; i < 200 && !re.test(p.note()); i++) await new Promise(r => setTimeout(r, 10));
+      expect(p.note()).toMatch(re);
+    };
+    const files = () => p.calls.filter(c => c[0] === 'blob').length;
+    await exported(/signed with this browser’s key/);
+    give = async () => second;
+    await exported(/a new key/);
+    expect(p.note()).toContain(`signed with a new key ${now}. This browser’s earlier key ${was} is lost or damaged.`);
+    await exported(/this browser’s key/); // said once
+    expect(files()).toBe(3);
+
+    // No key, or one that can't sign: no file, and the page says so.
+    const full = Object.assign(new Error('Encountered full disk'), { name: 'QuotaExceededError' });
+    for (const [bad, says] of [[async () => { throw full; }, /nothing was exported \(there’s no space left to keep its key: free some/],
+      [async () => { throw null; }, /nothing was exported \(the key couldn’t be read or saved\)/],
+      [async () => ({ privateKey: first.privateKey, publicKey: second.publicKey }), /nothing was exported \(the key doesn’t work\)/]]) {
+      give = bad;
+      await exported(says);
+      expect(p.$('note').className).toBe('bad');
+    }
+    expect(files()).toBe(3);
+
+    // The browser's own key can't be read: the page doesn't claim it is another's.
+    const text = await SIGNED.signList([], first);
+    Object.defineProperty(p.$('check-file'), 'files', { configurable: true, value: [{ name: 'a.json', arrayBuffer: async () => new TextEncoder().encode(text) }] });
+    await p.fire(p.$('check-file'), 'change');
+    for (let i = 0; i < 200 && !/unchanged/.test(p.note()); i++) await new Promise(r => setTimeout(r, 10));
+    expect(p.note()).toMatch(/This browser’s own key couldn’t be read\. Compare it with the key you expect\.$/);
+    expect(p.note()).not.toMatch(/not this browser’s/);
   });
 
   test('page text is never HTML, and only web addresses are links', async () => {

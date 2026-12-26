@@ -47,6 +47,12 @@
       return crypto.subtle.sign(ALGORITHM.name, keys.privateKey, new TextEncoder().encode(text)).then(function (signature) {
         return text + SIGNATURE_LINE + toBase64(signature) + '"\n}\n';
       });
+    }).then(function (signed) {
+      // Checked before anyone gets it: a key whose halves don't fit signs without an error.
+      return checkList(new TextEncoder().encode(signed)).then(function (found) {
+        if (found.result !== 'unchanged') throw new Error('the key doesn\u2019t work');
+        return signed;
+      });
     });
   }
 
@@ -86,7 +92,13 @@
       open.onupgradeneeded = function () { open.result.createObjectStore('keys'); };
       open.onerror = function () { reject(open.error); };
       open.onsuccess = function () {
-        var db = open.result, tx = db.transaction('keys', mode), out = {};
+        var db = open.result, out = {}, tx;
+        try {
+          tx = db.transaction('keys', mode);
+        } catch (e) { // a database without its store: thrown here, nobody would hear it
+          db.close();
+          return reject(e);
+        }
         use(tx.objectStore('keys'), out);
         tx.oncomplete = function () { db.close(); resolve(out.keys || null); };
         tx.onerror = tx.onabort = function () { db.close(); reject(tx.error); };
@@ -101,15 +113,41 @@
     });
   }
 
-  // The key pair, made on first use. If two pages make one at the same moment, the first one saved is kept.
+  // Whether what was saved can still sign, and its halves belong together.
+  function works(keys) {
+    var data = new Uint8Array([1, 2, 3]);
+    return Promise.resolve().then(function () {
+      return crypto.subtle.sign(ALGORITHM.name, keys.privateKey, data);
+    }).then(function (signature) {
+      return crypto.subtle.verify(ALGORITHM.name, keys.publicKey, signature, data);
+    }).catch(function () { return false; });
+  }
+
+  // Without its store the database holds nothing, so there is nothing to lose.
+  function removeEmptyDatabase() {
+    return new Promise(function (resolve, reject) {
+      var gone = indexedDB.deleteDatabase('creditline-signing');
+      gone.onsuccess = function () { resolve(null); };
+      gone.onerror = gone.onblocked = function () { reject(gone.error || new Error('the place for the key is damaged')); };
+    });
+  }
+
+  // The key pair, made on first use, or again when the saved one is damaged. It is only given out once it is saved.
+  // If two pages make one at the same moment, the first one saved is kept.
   function browserKeys() {
-    return savedKeys().then(function (keys) {
-      return keys || makeKeys().then(function (made) {
-        return inStore('readwrite', function (store, out) {
-          store.get('signing').onsuccess = function (e) {
-            out.keys = e.target.result || made;
-            if (!e.target.result) store.put(made, 'signing');
-          };
+    return savedKeys().catch(function (e) {
+      if (e && e.name === 'NotFoundError') return removeEmptyDatabase();
+      throw e;
+    }).then(function (keys) {
+      return (keys ? works(keys) : Promise.resolve(false)).then(function (good) {
+        return good ? keys : makeKeys().then(function (made) {
+          return inStore('readwrite', function (store, out) {
+            store.get('signing').onsuccess = function (e) {
+              var keep = !keys && e.target.result;
+              out.keys = keep || made;
+              if (!keep) store.put(made, 'signing');
+            };
+          });
         });
       });
     });
