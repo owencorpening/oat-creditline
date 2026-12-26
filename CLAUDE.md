@@ -23,7 +23,9 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 | `bin/release` | Everything in a release up to the tag and the store upload, which are Owen's (README, "Releasing"). A new file that ships is added to `ZIP_FILES` there and to scripts/package-extension.sh. The lower half is the same in cheatsheets-vscode and riffkit; change the three together |
 | `scripts/package-extension.sh` | Store zip, `dist/creditline-<version>.zip` |
 | `scripts/package-firefox.sh`, `firefox/first.js` | The Firefox package, made from the store zip: another manifest, one more script, four sentences. Not published. Why each change: `docs/firefox-port.md` |
+| `scripts/package-edge.sh` | The Edge Add-ons package: four sentences say "Microsoft Edge" instead of "Chrome". Not submitted |
 | `docs/store/listing.md`, `docs/store/checklist.md` | The store listing's text, and Owen's upload steps |
+| `docs/store/edge/` | The same for Edge Add-ons. No text there may name another browser; `tests/edge-listing.test.js` checks it. A permission added to the manifest needs a reason there too |
 | `tools/record-listing.mjs`, `tools/render-listing-video.sh` | The store listing video (docs/listing-video/) |
 
 ## Commands

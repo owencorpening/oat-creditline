@@ -7,6 +7,7 @@ New entries go under "Unreleased". `bin/release` moves them under the new versio
 - Fixed: now and then a click gave "This page can't be read" on a page that could be, because Chrome's access to it came a moment late. CreditLine tries once more.
 - Fixed: on a page without an image or a stated license, the toolbar button asked you to check the credit, and only then said that there was no image. It says so at once.
 - Nothing changes in Chrome: `npm run package:firefox` makes a Firefox package from the same files, for trying out. It isn't published.
+- Nothing changes in Chrome: `npm run package:edge` makes a package for Edge Add-ons, where four sentences say "Microsoft Edge" instead of "Chrome". It isn't submitted.
 - Fixed: the `openssl` commands in [docs/signed-list.md](docs/signed-list.md) said `Verified OK` for a list with rows added after the signature. **If you copied the commands, copy them again.** **Check a signed list** in CreditLine always caught it.
 - Signed lists: when the browser lost its key, or the key is damaged, the next export makes a new one and says so, with the old fingerprint. Before, a damaged key could leave the page on "Signing…" for good, and a lost one was replaced without a word. If the key can't be saved, nothing is exported.
 - Fixed: when this browser's own key couldn't be read, checking a list said that the list wasn't signed by it.
