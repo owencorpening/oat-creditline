@@ -14,7 +14,7 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 | File | Purpose |
 | ---- | ------- |
 | `extension/capture.js` | Pure helpers (no chrome.*): capture, license ids, sidecar, folder, file names. Loaded by the service worker and by Jest |
-| `extension/embed.js` | Pure byte functions that write the credit into a JPEG or PNG as XMP (option, off by default, needs the optional `https://*/*`). Anything damaged or unfamiliar is refused, and the original is saved |
+| `extension/embed.js` | Pure byte functions that write the credit into a JPEG, PNG or WebP as XMP (option, off by default, needs the optional `https://*/*`). Anything damaged or unfamiliar is refused, and the original is saved |
 | `extension/background.js` | Service worker: menus, `scrapePage` and `reviewCredit` (run in the page, self-contained), saving, the toast |
 | `extension/options.*` | Settings: folder inside Downloads, format of a copied credit |
 | `extension/credits.*` | The credits list: current article (a subfolder), captures by article, editing a row, CSV export. An edited row (`editedAt`) wins over the page when the image is saved again (`withEdit`). Writes go through `IAL.withList` (a lock shared with the worker). One `credit:<article>/<hash>` key per row in chrome.storage.local, so saves at the same moment can't lose one |

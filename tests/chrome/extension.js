@@ -5,6 +5,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { after, afterEach, before, test } = require('node:test');
+const { embedCredit } = require('../../extension/embed');
 const { open, until, ROOT } = require('./browser');
 
 let chrome, images;
@@ -524,6 +525,40 @@ check('with the site access, the credit is inside the JPEG and the PNG, and the 
     assert.deepEqual([...b.web.strays], []);
   } finally {
     await b.close();
+  }
+});
+
+check('Chromium shows each kind of WebP the same with the credit in it, every frame', async () => {
+  const page = await chrome.extensionPage('options.html');
+  for (const [kind, frames] of [['lossy', 1], ['lossless', 1], ['lossless-alpha', 1], ['lossy-alpha', 1], ['animated', 3]]) {
+    const was = fs.readFileSync(path.join(ROOT, 'tests/fixtures', `${kind}.webp`));
+    const now = Buffer.from(embedCredit(new Uint8Array(was), { creator: 'Zoë', title: 'T', credit: 'C', source: 'https://x.example/', webStatement: '' }).bytes);
+    assert.ok(now.includes('xmpmeta'), kind);
+    const [a, b] = await page.evaluate(files => Promise.all(files.map(async data => {
+      const bytes = Uint8Array.from(atob(data), x => x.charCodeAt(0));
+      const pixels = (image, width, height) => {
+        const g = new OffscreenCanvas(width, height).getContext('2d');
+        g.drawImage(image, 0, 0);
+        return g.getImageData(0, 0, width, height).data;
+      };
+      const decoder = new ImageDecoder({ type: 'image/webp', data: bytes });
+      await decoder.tracks.ready;
+      const count = decoder.tracks.selectedTrack.frameCount;
+      // Not ImageDecoder for one frame: it hands out a plain lossy file as YUV and an
+      // extended one as RGB, so the same picture data differs by a few shades.
+      if (count === 1) {
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+        return [pixels(bitmap, bitmap.width, bitmap.height).join()];
+      }
+      const out = [];
+      for (let frameIndex = 0; frameIndex < count; frameIndex++) {
+        const { image } = await decoder.decode({ frameIndex });
+        out.push([image.duration, ...pixels(image, image.displayWidth, image.displayHeight)].join());
+      }
+      return out;
+    })), [was, now].map(body => body.toString('base64')));
+    assert.equal(a.length, frames, kind);
+    assert.deepEqual(b, a, kind);
   }
 });
 

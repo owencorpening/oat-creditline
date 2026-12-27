@@ -116,7 +116,7 @@ You can edit a record by hand, for example to set the license to `own`, `cc0` or
 
 ### Writing the credit into the image file
 
-Off by default. In the options, tick **Also write the credit into the image file**, and saved JPEG and PNG files carry the credit themselves, so it survives if the image is moved or renamed. It's written as XMP, which photo apps and ExifTool read:
+Off by default. In the options, tick **Also write the credit into the image file**, and saved JPEG, PNG and WebP files carry the credit themselves, so it survives if the image is moved or renamed. It's written as XMP, which photo apps and ExifTool read:
 
 | Field | What |
 | --- | --- |
@@ -129,7 +129,7 @@ Off by default. In the options, tick **Also write the credit into the image file
 - **The picture isn't changed.** Its data is copied as it is, never saved again.
 - **What the file already says wins.** A creator or copyright already in it, as XMP, IPTC or EXIF, is kept and ours is left out.
 - **Nothing is guessed.** An unknown creator or license is left out. An image that may be from Unsplash+ never gets the free license's link.
-- **Some files are saved as they are,** and the toast says so: WebP, GIF, anything over 10 MB, damaged files, files with metadata that can't be changed safely, and signed ones (Content Credentials), where a change would break the signature.
+- **Some files are saved as they are,** and the toast says so: GIF, anything over 10 MB, damaged files, files with metadata that can't be changed safely, and signed ones (Content Credentials), where a change would break the signature.
 - **It needs site access.** Images are often hosted on another site than the page, so turning this on makes Chrome ask to let CreditLine read data on all websites. It's used only to read the image you're saving, without your cookies. Say no, or take it away later, and the option turns itself off; saving works as before.
 
 ### With Draftsman
