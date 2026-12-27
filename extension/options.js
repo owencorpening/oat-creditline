@@ -27,7 +27,11 @@ function say(text, bad) {
 
 $('save').addEventListener('click', function () {
   var folder = IAL.cleanFolder($('folder').value);
-  if (!folder) return say('Use letters, numbers, spaces, - and _ only, with / between folders.', true);
+  $('folder').setAttribute('aria-invalid', String(!folder));
+  if (!folder) {
+    say('Use letters, numbers, spaces, - and _ only, with / between folders.', true);
+    return $('folder').focus();
+  }
   $('folder').value = folder;
   var wanted = $('embedCredit').checked;
   // Asked first thing in the click: Chrome allows it only then. It answers yes

@@ -334,8 +334,9 @@ function scrapePage(clickedSrc) {
 
 // Runs inside the page: a small toast in the corner, gone after 6 s. After a
 // save it also has a button that copies the credit ({ text, html, label }), and
-// stays 20 s, or as long as the pointer or the keyboard is on it. Tab goes
-// straight to the button; Escape closes the toast.
+// stays 20 s, or as long as the pointer or the keyboard is on it. It never takes
+// the focus. The first Tab goes to the button, unless you're in a text field, and
+// the next one goes on from where you were. Escape closes the toast.
 function showToast(lines, ok, credit) {
   var id = 'ial-toast';
   var old = document.getElementById(id);
@@ -343,39 +344,63 @@ function showToast(lines, ok, credit) {
   var box = document.createElement('div');
   box.id = id;
   box.style.cssText = 'position:fixed;z-index:2147483647;right:16px;bottom:16px;max-width:360px;' +
-    'padding:12px 14px;border-radius:8px;font:14px/1.4 system-ui,sans-serif;white-space:pre-line;outline:none;' +
+    'padding:12px 14px;border-radius:8px;font:14px/1.4 system-ui,sans-serif;white-space:pre-line;opacity:0;' +
     'box-shadow:0 4px 16px rgba(0,0,0,.25);color:#F4F1EA;background:' + (ok ? '#2D4E36' : '#7A2E2E');
   var message = document.createElement('div');
   message.setAttribute('role', 'status');
-  message.textContent = lines.join('\n');
   box.appendChild(message);
   document.documentElement.appendChild(box);
+  // A screen reader announces what changes inside a status that is already there,
+  // so the words come a moment after it. The box isn't seen before that.
+  setTimeout(function () { message.textContent = lines.join('\n'); box.style.opacity = '1'; }, 100);
+
+  var before = null; // where the keyboard was when it came to the button
+  var timer = 0;
+  var button = null;
+  function goBack() { if (before && before.isConnected) before.focus({ preventScroll: true }); }
+  function close() {
+    clearTimeout(timer);
+    window.removeEventListener('keydown', onKey, true);
+    var hadFocus = box.contains(document.activeElement);
+    box.remove();
+    if (hadFocus) goBack();
+  }
+  function isField(e) { return !!e && (/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(e.tagName) || e.isContentEditable); }
+  var tabComes = !!credit && !isField(document.activeElement);
+  // The page keeps every other key, and Escape too.
+  function onKey(e) {
+    if (!box.isConnected) return window.removeEventListener('keydown', onKey, true); // a newer toast took its place
+    if (e.isComposing || box.contains(document.activeElement)) return;
+    if (e.key === 'Escape') return close();
+    if (e.key !== 'Tab' || !tabComes || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || isField(document.activeElement)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    button.focus({ preventScroll: true });
+  }
+  window.addEventListener('keydown', onKey, true);
   if (!credit) {
-    setTimeout(function () { box.remove(); }, 6000);
+    closeIn(6000);
     return;
   }
 
-  var before = document.activeElement;
-  var timer = 0;
-  function close() {
-    clearTimeout(timer);
-    var hadFocus = box.contains(document.activeElement);
-    box.remove();
-    if (hadFocus && before && before.focus) before.focus({ preventScroll: true });
-  }
   function closeIn(ms) { clearTimeout(timer); timer = setTimeout(close, ms); }
 
   function closeSoon() {
     if (document.activeElement !== button && !box.matches(':hover')) closeIn(8000);
   }
 
-  var button = document.createElement('button');
+  button = document.createElement('button');
   button.type = 'button';
   button.textContent = credit.label;
   // !important on each, so the page's own button styles can't hide or change it.
   button.style.cssText = ('all:initial;display:inline-block;box-sizing:border-box;margin-top:10px;padding:7px 12px;border-radius:6px;' +
     'background:#F4F1EA;color:#1E2A22;font:600 14px/1.4 system-ui,sans-serif;cursor:pointer;').replace(/;/g, ' !important;') + 'outline-offset:2px';
-  button.addEventListener('focus', function () { clearTimeout(timer); button.style.setProperty('outline', '3px solid #D9A93A', 'important'); });
+  button.addEventListener('focus', function (e) {
+    clearTimeout(timer);
+    tabComes = false;
+    before = e.relatedTarget;
+    button.style.setProperty('outline', '3px solid #D9A93A', 'important');
+  });
   button.addEventListener('blur', function () { button.style.setProperty('outline', 'none', 'important'); closeSoon(); });
   box.addEventListener('mouseenter', function () { clearTimeout(timer); });
   box.addEventListener('mouseleave', closeSoon);
@@ -383,6 +408,11 @@ function showToast(lines, ok, credit) {
     // The page's own shortcuts shouldn't react to keys meant for the toast.
     e.stopPropagation();
     if (e.key === 'Escape') close();
+    // The toast is last in the page, so Tab would leave it. Going back first makes Tab go on from there.
+    if (e.key === 'Tab' && before && before.isConnected) {
+      goBack();
+      if (e.shiftKey) e.preventDefault();
+    }
   });
 
   // Pages without https have no navigator.clipboard; the older copy command
@@ -414,30 +444,27 @@ function showToast(lines, ok, credit) {
   button.addEventListener('click', function () {
     copy().then(function (copied) {
       message.textContent = copied ? '\u2713 Credit copied' : 'The credit couldn\u2019t be copied. Here it is:\n' + credit.text;
+      var hadFocus = document.activeElement === button;
+      tabComes = false;
       button.remove();
+      if (hadFocus) goBack();
       closeIn(copied ? 3000 : 30000);
     });
   });
   box.appendChild(button);
 
-  // Focus goes to the toast, not the button, so a stray Space scrolls the page
-  // instead of copying. Never taken from someone typing.
-  var typing = before && (/^(INPUT|TEXTAREA|SELECT|IFRAME)$/.test(before.tagName) || before.isContentEditable);
-  if (!typing) {
-    box.tabIndex = -1;
-    box.focus({ preventScroll: true });
-  }
   closeIn(20000);
 }
 
 // Runs inside the page: shows what was found and lets the author correct it
 // before anything is saved. Resolves to the edited fields, or null if they
 // cancel. Self-contained, like scrapePage; a shadow root keeps the page's own
-// styles out.
+// styles out. Tab stays inside it, and closing it gives the focus back.
 function reviewCredit(found) {
   return new Promise(function (resolve) {
     var old = document.getElementById('ial-review');
     if (old) old.remove();
+    var before = document.activeElement;
     var host = document.createElement('div');
     host.id = 'ial-review';
     host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;';
@@ -446,6 +473,7 @@ function reviewCredit(found) {
     wrap.setAttribute('role', 'dialog');
     wrap.setAttribute('aria-modal', 'true');
     wrap.setAttribute('aria-labelledby', 'ial-h');
+    wrap.setAttribute('aria-describedby', 'ial-note');
     root.innerHTML = '<style>' +
       '.bg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}' +
       '.box{width:min(440px,92vw);background:#F4F1EA;color:#1E2A22;border-radius:10px;padding:18px 20px;' +
@@ -465,6 +493,7 @@ function reviewCredit(found) {
     h.id = 'ial-h';
     h.textContent = 'Check the credit before saving';
     var note = document.createElement('p');
+    note.id = 'ial-note';
     note.textContent = found.note;
     box.appendChild(h);
     box.appendChild(note);
@@ -494,7 +523,13 @@ function reviewCredit(found) {
     wrap.appendChild(bg);
     root.appendChild(wrap);
     document.documentElement.appendChild(host);
-    function done(value) { host.remove(); resolve(value); }
+    function done(value) {
+      host.remove();
+      if (before && before.isConnected) before.focus({ preventScroll: true });
+      resolve(value);
+    }
+    // A click beside the box would otherwise take the keyboard back to the page behind it.
+    bg.addEventListener('mousedown', function (e) { if (e.target === bg) e.preventDefault(); });
     save.addEventListener('click', function () {
       done({ photographer: inputs.photographer.value, license: inputs.license.value || 'MANUAL CHECK REQUIRED', url: inputs.url.value });
     });
@@ -502,6 +537,12 @@ function reviewCredit(found) {
     box.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { e.preventDefault(); done(null); }
       if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save.click(); }
+      if (e.key === 'Tab') {
+        var first = inputs.photographer, at = root.activeElement;
+        if (at !== (e.shiftKey ? first : save)) return;
+        e.preventDefault();
+        (e.shiftKey ? save : first).focus();
+      }
     });
     inputs.license.focus();
   });

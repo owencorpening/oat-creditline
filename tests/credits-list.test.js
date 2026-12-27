@@ -113,7 +113,7 @@ describe('the credits page', () => {
     await settle();
     const $ = id => w.document.getElementById(id);
     const fire = (e, type) => { e.dispatchEvent(new w.Event(type, { bubbles: true, cancelable: true })); return settle(); };
-    return { w, $, stored, calls, errors, fire, text: () => $('list').textContent, trs: () => [...$('list').querySelectorAll('tr:not(:first-child)')],
+    return { w, $, stored, calls, errors, fire, text: () => $('list').textContent, trs: () => [...$('list').querySelectorAll('tbody tr')],
       btn: (i, act) => $('list').querySelectorAll(`[data-act=${act}]`)[i],
       act: (i, act) => { const b = $('list').querySelectorAll(`[data-act=${act}]`)[i]; b.focus(); b.click(); return settle(); },
       type: (values) => Object.entries(values).forEach(([k, v]) => { $('edit-' + k).value = v; }),

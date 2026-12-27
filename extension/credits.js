@@ -16,14 +16,16 @@ function el(tag, text, className) {
   return e;
 }
 
-// text, linked when the address is http or https.
-function linkTo(text, url) {
+// text, linked when the address is http or https. act: which of the row's links it is.
+function linkTo(text, url, r, act) {
   var href = IAL.webLink(url);
   if (!href) return document.createTextNode(text);
   var a = el('a', text);
   a.href = href;
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
+  a.dataset.key = r.key;
+  a.dataset.act = act;
   return a;
 }
 
@@ -61,7 +63,7 @@ function button(r, act, text, label, onClick) {
 }
 
 function focusOn(key, act) {
-  var b = Array.prototype.filter.call($('list').querySelectorAll('button'), function (x) { return x.dataset.key === key && x.dataset.act === act; })[0];
+  var b = Array.prototype.filter.call($('list').querySelectorAll('[data-act]'), function (x) { return x.dataset.key === key && x.dataset.act === act; })[0];
   if (b) b.focus();
   return !!b;
 }
@@ -205,12 +207,13 @@ function saveJson(r) {
 function drawRow(r) {
   var tr = el('tr');
   var cell = function (child) { var td = el('td'); td.appendChild(child); tr.appendChild(td); };
-  var file = document.createTextNode(r.file || '');
-  cell(file);
+  var file = el('th', r.file || '');
+  file.scope = 'row';
+  tr.appendChild(file);
   cell(document.createTextNode(r.title || ''));
-  cell(r.creator ? linkTo(r.creator, r.creatorUrl) : document.createTextNode('not found'));
-  cell(r.license ? linkTo(r.license, r.licenseUrl) : el('span', '\u26a0 Unknown', 'unknown'));
-  cell(linkTo(IAL.webLink(r.sourceUrl) ? new URL(r.sourceUrl).hostname.replace(/^www\./, '') : '', r.sourceUrl));
+  cell(r.creator ? linkTo(r.creator, r.creatorUrl, r, 'creator') : document.createTextNode('not found'));
+  cell(r.license ? linkTo(r.license, r.licenseUrl, r, 'license') : el('span', '\u26a0 Unknown', 'unknown'));
+  cell(linkTo(IAL.webLink(r.sourceUrl) ? new URL(r.sourceUrl).hostname.replace(/^www\./, '') : '', r.sourceUrl, r, 'source'));
   var saved = el('div', r.savedAt ? new Date(r.savedAt).toLocaleDateString() : '');
   if (r.editedAt) {
     var edited = el('div', 'Edited ' + new Date(r.editedAt).toLocaleDateString(), 'edited');
@@ -218,10 +221,11 @@ function drawRow(r) {
     saved.appendChild(edited);
   }
   cell(saved);
+  // The names start with the words on the buttons, for people who speak them.
   var name = r.file || 'this row', acts = el('div', '', 'acts');
   acts.appendChild(button(r, 'edit', 'Edit', 'Edit the credit of ' + name, function () { openEdit(r); }));
-  acts.appendChild(button(r, 'copy', 'Copy credit', 'Copy the credit of ' + name + (r.license ? '' : ' (license unknown)'), function () { copyCredit(r); }));
-  if (r.editedAt && r.file) acts.appendChild(button(r, 'json', 'Save corrected .json', 'Save a corrected .json for ' + name, function () { saveJson(r); }));
+  acts.appendChild(button(r, 'copy', 'Copy credit', 'Copy credit of ' + name + (r.license ? '' : ' (license unknown)'), function () { copyCredit(r); }));
+  if (r.editedAt && r.file) acts.appendChild(button(r, 'json', 'Save corrected .json', 'Save corrected .json for ' + name, function () { saveJson(r); }));
   acts.appendChild(button(r, 'delete', 'Delete', 'Delete ' + name + ' from the list', function () { remove([r.key]); }));
   cell(acts);
   return tr;
@@ -229,7 +233,15 @@ function drawRow(r) {
 
 function remove(keys) {
   if (editing && keys.indexOf(editing.key) !== -1) editing = null;
+  // The next row takes the place of a deleted one, for the keyboard too.
+  var buttons = Array.prototype.slice.call($('list').querySelectorAll('[data-act="delete"]'));
+  var at = buttons.indexOf(document.activeElement);
+  var next = at < 0 ? null : buttons[at + 1] || buttons[at - 1];
   return IAL.withList(function () { return chrome.storage.local.remove(keys); }).then(load).then(function () {
+    var now = document.activeElement;
+    if (now === document.body || now === $('list') || now.disabled) {
+      if (!(next && focusOn(next.dataset.key, 'delete'))) $('list').focus();
+    }
     note(keys.length === 1 ? 'Deleted from the list.' : keys.length + ' images deleted from the list.');
   });
 }
@@ -270,23 +282,29 @@ function drawList() {
     list.appendChild(el('p', rows.length ? 'Nothing here with an unknown license.' : 'Nothing saved yet. Right-click an image and choose \u201cLog this image\u201d.'));
     return;
   }
-  IAL.byArticle(visible).forEach(function (g) {
-    list.appendChild(el('h2', articleName(g.article)));
-    var table = el('table'), head = el('tr');
-    ['File', 'Title', 'Creator', 'License', 'Source', 'Saved', ''].forEach(function (h) {
-      var th = el('th', h);
+  IAL.byArticle(visible).forEach(function (g, i) {
+    var name = el('h2', articleName(g.article));
+    name.id = 'article-' + i;
+    list.appendChild(name);
+    var table = el('table'), top = el('thead'), head = el('tr'), body = el('tbody');
+    table.setAttribute('aria-labelledby', name.id);
+    ['File', 'Title', 'Creator', 'License', 'Source', 'Saved', 'Actions'].forEach(function (h) {
+      var th = el('th');
+      th.appendChild(h === 'Actions' ? el('span', h, 'spoken') : document.createTextNode(h));
       th.scope = 'col';
       head.appendChild(th);
     });
-    table.appendChild(head);
+    top.appendChild(head);
+    table.appendChild(top);
+    table.appendChild(body);
     g.rows.forEach(function (r) {
-      table.appendChild(drawRow(r));
+      body.appendChild(drawRow(r));
       if (!editing || editing.key !== r.key) return;
       var tr = el('tr'), td = el('td');
       td.colSpan = 7;
       td.appendChild(editing.form);
       tr.appendChild(td);
-      table.appendChild(tr);
+      body.appendChild(tr);
     });
     var scroll = el('div', '', 'scroll');
     scroll.appendChild(table);
@@ -314,7 +332,11 @@ function say(text, bad) {
 $('current').addEventListener('submit', function (e) {
   e.preventDefault();
   var article = IAL.articleFolder($('article').value);
-  if (article === null) return say('Use at least one letter (a to z) or number: the name is also a folder.', true);
+  $('article').setAttribute('aria-invalid', String(article === null));
+  if (article === null) {
+    say('Use at least one letter (a to z) or number: the name is also a folder.', true);
+    return $('article').focus();
+  }
   $('article').value = article;
   chrome.storage.local.set({ article: article }).then(load).then(function (stored) {
     showPath(stored);

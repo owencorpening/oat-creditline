@@ -5,21 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CreditLine options</title>
 <style>
-  :root { --ink:#1E2226; --paper:#F4F1EA; --sage:#3F6B4A; --line:#cfc9bc; --bad:#B03A2E; }
-  @media (prefers-color-scheme: dark) { :root { --ink:#F4F1EA; --paper:#1E2226; --sage:#A9CDB2; --line:#3a4046; --bad:#F2A097; } }
+  :root { --ink:#1E2226; --paper:#F4F1EA; --sage:#3F6B4A; --line:#cfc9bc; --bad:#B03A2E; --soft:#4F5459; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#F4F1EA; --paper:#1E2226; --sage:#A9CDB2; --line:#3a4046; --bad:#F2A097; --soft:#C6C4BE; } }
   body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.5 system-ui,sans-serif; }
   main { max-width:620px; margin:0 auto; padding:32px 16px; }
   h1 { font-size:22px; margin:0 0 4px; }
-  p.lead { margin:0 0 24px; opacity:.8; }
+  p.lead { margin:0 0 24px; color:var(--soft); }
+  /* The soft color, not opacity: that made links in small text too faint to read. */
+  ::placeholder { color:var(--soft); opacity:1; }
+  :focus-visible { outline:3px solid var(--sage); outline-offset:2px; }
   label { display:block; font-weight:600; margin:18px 0 6px; }
   input[type=text], select { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; font:inherit; }
   label.check { display:flex; gap:8px; align-items:baseline; }
   option { background:var(--paper); color:var(--ink); }
-  .hint { font-size:13px; opacity:.75; margin-top:4px; }
+  .hint { font-size:13px; color:var(--soft); margin-top:4px; }
   button { margin-top:24px; padding:9px 18px; border:0; border-radius:6px; background:var(--sage); color:var(--paper); font:inherit; font-weight:600; cursor:pointer; }
   #status { margin-left:12px; }
   #status.bad { color:var(--bad); }
-  footer { margin-top:40px; font-size:13px; opacity:.7; }
+  footer { margin-top:40px; font-size:13px; color:var(--soft); }
   a { color:var(--sage); }
 </style>
 </head>
@@ -29,23 +32,23 @@
   <p class="lead">Every capture is saved inside your Downloads folder: the image, and beside it a small <code>.json</code> file with its source, photographer and license. Nothing is sent anywhere.</p>
 
   <label for="folder">Folder inside Downloads</label>
-  <input id="folder" type="text" placeholder="CreditLine" autocomplete="off" spellcheck="false">
-  <div class="hint">Left empty, it's <code>CreditLine</code>. Chrome can only save inside Downloads, so this is a folder there.</div>
+  <input id="folder" type="text" aria-describedby="status folder-hint" placeholder="CreditLine" autocomplete="off" spellcheck="false">
+  <div class="hint" id="folder-hint">Left empty, it's <code>CreditLine</code>. Chrome can only save inside Downloads, so this is a folder there.</div>
 
   <p class="hint">When Draftsman asks where your images are, answer <code id="path">~/Downloads/CreditLine</code> (or wherever your Downloads folder is).</p>
 
   <label for="creditFormat">Format of a copied credit</label>
-  <select id="creditFormat">
+  <select id="creditFormat" aria-describedby="format-hint">
     <option value="rich">Rich text (Substack, Google Docs, Word)</option>
     <option value="html">HTML</option>
     <option value="markdown">Markdown</option>
     <option value="text">Plain text</option>
   </select>
-  <div class="hint">After a save, <strong>Copy credit</strong> on the message in the corner of the page copies a credit you can paste under the image.</div>
+  <div class="hint" id="format-hint">After a save, <strong>Copy credit</strong> on the message in the corner of the page copies a credit you can paste under the image.</div>
 
-  <label class="check"><input id="embedCredit" type="checkbox"> Also write the credit into the image file</label>
-  <div class="hint">Adds the creator, title, credit, source page and license link to saved JPEG, PNG and WebP files, so the credit survives if the image is moved. The picture itself isn't changed, and a creator or copyright already in the file is kept. GIF and files over 10 MB are saved as they are.</div>
-  <div class="hint">When you save this setting, Chrome asks to let CreditLine <strong>read and change your data on all websites</strong>. CreditLine uses that only to read the image you're saving, wherever it is hosted. Turning this off gives the access back.</div>
+  <label class="check"><input id="embedCredit" type="checkbox" aria-describedby="embed-hint access-hint"> Also write the credit into the image file</label>
+  <div class="hint" id="embed-hint">Adds the creator, title, credit, source page and license link to saved JPEG, PNG and WebP files, so the credit survives if the image is moved. The picture itself isn't changed, and a creator or copyright already in the file is kept. GIF and files over 10 MB are saved as they are.</div>
+  <div class="hint" id="access-hint">When you save this setting, Chrome asks to let CreditLine <strong>read and change your data on all websites</strong>. CreditLine uses that only to read the image you're saving, wherever it is hosted. Turning this off gives the access back.</div>
 
   <p class="hint"><a href="credits.html">Credits list</a>: name the article you're working on, and see or export what you saved for each one. It's also in the menu when you right-click the toolbar button.</p>
 

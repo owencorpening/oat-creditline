@@ -45,7 +45,7 @@ What it's for, in three cases: [docs/use-cases.md](docs/use-cases.md).
 2. **The size**: a right-click saves the largest version the page itself offers of that image (its `srcset` or `<picture>`), and on a Wikimedia Commons file page the original file. If CreditLine can't be sure it's the same picture, or the larger file won't download, it saves the copy you clicked. It never makes up an address, and it leaves Unsplash+ previews as they are
 3. **The license**: on Unsplash, Pexels and Pixabay it's the site's own license. An Unsplash+ image needs a subscription, so it's shown to you to check first, and so is an image on Unsplash that CreditLine can't tell is free. On any other page, the extension reads what the page states (Wikimedia Commons' license box, schema.org data, a license link beside the image such as Flickr's, a `rel="license"` link, Dublin Core tags) and **shows it to you before anything is saved**: the creator, the license and the source page, which you can correct, or cancel. A license link in the page's head or footer is skipped, since that's the license of the site's text (Wikipedia's). If the page states none and you type none, it's saved as `unknown`
 4. **Saving**: Chrome saves the image, then its record, into `Downloads/CreditLine/` (or the folder you choose in the options)
-5. **A toast** on the page says where it went, with the file name, photographer and license. When the license is unknown, it says Draftsman will ask you before using that image. **Copy credit** on the toast copies a credit to paste under the image (by keyboard: Tab, then Enter)
+5. **A toast** on the page says where it went, with the file name, photographer and license. When the license is unknown, it says Draftsman will ask you before using that image. **Copy credit** on the toast copies a credit to paste under the image (by keyboard: Tab, then Enter; Escape closes the toast)
 
 ## Install
 
@@ -136,6 +136,17 @@ Off by default. In the options, tick **Also write the credit into the image file
 
 Draftsman's local image folder reads these files as they are. When it asks where your images are, answer `~/Downloads/CreditLine`. It places an image with its credit, and one whose license is `unknown` only after you say yes to that image. It also looks in subfolders, two levels deep, so it finds captures saved for an article.
 
+## Accessibility
+
+Checked in a real Chromium (`npm run test:chrome`), on the credits list, the options page, the toast and the check before saving:
+
+- **Keyboard:** every control on both pages is reached with Tab, in the order you see it, with a visible outline. Tab stays inside the check before saving, Escape closes it, and the focus goes back to where it was. After you delete a row, the focus goes to the next one.
+- **The toast** never takes the focus. The first Tab goes to **Copy credit**, unless you're in a text field; the next one goes on from where you were.
+- **Names:** controls, tables and dialogs have one, and errors belong to their field. The toast's words are put in its status area once.
+- **Contrast:** text has at least 4.5:1, in light and dark.
+
+**No screen reader was used**, only what Chromium passes on to one. Chrome's own menu, its permission question and its "Delete?" box weren't checked, and neither was zoom.
+
 ## Security and privacy
 
 - CreditLine asks for no access to any website when you install it: it reads the tab you click in (`activeTab`), and nothing else. Only the option to write the credit into image files asks for more, when you turn it on
@@ -173,7 +184,7 @@ npm run lint:firefox      # Mozilla's checks on that package
 npm run test:firefox      # that package in a headless Firefox
 ```
 
-`npm run test:chrome` clicks the toolbar button on small local copies of the sites' pages and checks the files it saves, the copied credit, the credits list, both exports and the settings. No window opens, no site is visited, and it uses a temporary profile and Downloads folder. It needs `openssl`, `zip` and `unzip`. It can't click Chrome's own right-click menu or answer its permission question; [the checklist](docs/store/checklist.md) says what's left to check by hand.
+`npm run test:chrome` clicks the toolbar button on small local copies of the sites' pages and checks the files it saves, the copied credit, the credits list, both exports, the settings and [accessibility](#accessibility). No window opens, no site is visited, and it uses a temporary profile and Downloads folder. It needs `openssl`, `zip` and `unzip`. It can't click Chrome's own right-click menu or answer its permission question; [the checklist](docs/store/checklist.md) says what's left to check by hand.
 
 CreditLine also works in Firefox, from a package made from the same files. It isn't published: [docs/firefox-port.md](docs/firefox-port.md) says what works, what differs and what wasn't checked. `npm run test:firefox` does use Firefox's own right-click menu.
 

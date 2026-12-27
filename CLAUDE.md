@@ -34,7 +34,7 @@ CreditLine, Draftsman's browser companion: a Chrome MV3 extension in `extension/
 npm ci
 npm test
 npm run test:release  # bin/release in throwaway clones, with stand-ins for GitHub and npm (tests/release.test.sh); CI runs it too
-npm run test:chrome   # the packed extension in a real Chromium (tests/chrome/); CI runs it too
+npm run test:chrome   # the packed extension in a real Chromium (tests/chrome/: extension.js, then accessibility.js); CI runs it too
 npm run test:firefox  # the Firefox package in a headless Firefox (tests/firefox/); not in CI
 npm run package:extension
 ```
