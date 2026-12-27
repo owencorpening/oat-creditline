@@ -33,7 +33,7 @@ what only the live sites, Chrome's own menus and questions, and Google's apps ca
 | "Log this image" saves the clicked photo in its largest size, once Chrome has passed on the click | That the right-click menu shows the item, and that choosing it gives access to the page |
 | Copy credit, as rich text and Markdown | How it looks pasted into Google Docs |
 | Article folders, the grouped list, Edit, Save corrected .json, both exports, checking a signed list, the settings | That Google Sheets opens the CSV well |
-| The credit inside a JPEG and a PNG, with the picture unchanged. Without site access, the image saves as usual and the option goes off | Chrome's question about site access |
+| The credit inside a JPEG, a PNG and WebP files, with the picture unchanged. Without site access, the image saves as usual and the option goes off | Chrome's question about site access |
 
 Unzip into a new folder, then `chrome://extensions` → **Developer mode** → **Load
 unpacked**. Turn off any other copy of CreditLine first.

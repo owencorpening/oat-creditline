@@ -659,9 +659,8 @@ function addToList(cap, article, folder, files) {
 var EMBED_MAX_BYTES = 10 * 1024 * 1024;
 var EMBED_TIMEOUT_MS = 30000;
 var NOT_EMBEDDED = {
-  webp: 'WebP files are saved as they are',
   gif: 'GIF files are saved as they are',
-  type: 'it isn\u2019t a JPEG or PNG',
+  type: 'it isn\u2019t a JPEG, PNG or WebP',
   damaged: 'the file looks damaged',
   unfamiliar: 'the file has metadata CreditLine can\u2019t safely change',
   signed: 'the file is signed, and a change would break that',

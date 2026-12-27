@@ -45,7 +45,7 @@ What it does
 - When no license is found and you don't enter one, it records the license as "unknown" instead of guessing.
 - On a search grid, it records the photo you clicked, not the search page.
 - The toolbar button saves the page's main image.
-- If you turn it on, the credit is also written into the saved JPEG or PNG file itself.
+- If you turn it on, the credit is also written into the saved JPEG, PNG or WebP file itself.
 - A credits list shows what you saved for each article, marks unknown licenses, and exports to a CSV file. It is stored only in this browser.
 
 Getting started

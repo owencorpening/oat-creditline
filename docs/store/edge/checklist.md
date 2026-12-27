@@ -76,7 +76,7 @@ To test:
 1. Open any photo page on https://www.pexels.com/, right-click the photo and choose "Log this image". A message names the photographer and license. The image and a .json record are saved to Downloads/CreditLine.
 2. On a file page on https://commons.wikimedia.org/, do the same. A form shows the creator, license and source page. Save keeps them; Cancel or Escape saves nothing.
 3. Right-click the CreditLine toolbar button and choose "Credits list and current article". Both images are listed. Try Copy credit, Edit and Export CSV.
-4. Optional: in the extension's options, tick "Also write the credit into the image file" and press Save. The browser asks for site access. After that, a saved JPEG or PNG also holds the credit in its metadata. Unticking the option gives the access back.
+4. Optional: in the extension's options, tick "Also write the credit into the image file" and press Save. The browser asks for site access. After that, a saved JPEG, PNG or WebP also holds the credit in its metadata. Unticking the option gives the access back.
 
 CreditLine reads a page only after a click on its menu item or toolbar button. It has no server and sends nothing to the developer.
 ```

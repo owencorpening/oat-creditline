@@ -54,7 +54,7 @@ WHAT IT DOES
 • Copy credit puts a ready-made credit on your clipboard, as rich text, HTML, Markdown or plain text.
 • Name the article you're working on, and its images go into a folder of their own.
 • A credits list shows what you saved for each article and marks unknown licenses. You can edit it and export it to a CSV file, or as a signed list that shows if it was changed afterwards. It is stored only in this browser.
-• If you turn it on, the credit is also written into the saved JPEG or PNG file itself.
+• If you turn it on, the credit is also written into the saved JPEG, PNG or WebP file itself.
 
 GETTING STARTED
 There is nothing to set up. Files go to Downloads/CreditLine; you can choose another folder inside Downloads in the options.

@@ -254,10 +254,17 @@ describe('capture', () => {
       expect(r.toast).toContain('Credit written into the file');
       expect(r.sidecars[0].imageUrl).toBe(IMG);
     });
+    test('a WebP gets it too', async () => {
+      const r = await run({ ...on }, { sites: true, body: fs.readFileSync(path.join(__dirname, 'fixtures', 'lossy.webp')) });
+      expect(image(r).url).toMatch(/^data:image\/webp;base64,/);
+      expect(Buffer.from(image(r).url.split(',')[1], 'base64').toString('utf8')).toContain('<rdf:li>Ann</rdf:li>');
+      expect(r.toast).toContain('Credit written into the file');
+    });
     test.each([
       ['can\'t be read', undefined, /couldn’t be read/],
       ['is refused', { bytes: 'no', status: 403 }, /couldn’t be read/],
-      ['is a WebP', Buffer.from('RIFF\0\0\0\0WEBPVP8 '), /WebP files are saved as they are/],
+      ['is a GIF', Buffer.from('GIF89a'), /GIF files are saved as they are/],
+      ['is a WebP cut off', fs.readFileSync(path.join(__dirname, 'fixtures', 'lossy.webp')).subarray(0, 60), /looks damaged/],
       ['is cut off', JPG.subarray(0, 200), /looks damaged/],
       ['says it is too big', { bytes: JPG, headers: { 'content-length': '10485761' } }, /over 10 MB/],
       ['turns out too big', Buffer.alloc(10485761), /over 10 MB/],

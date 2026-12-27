@@ -4,6 +4,7 @@ New entries go under "Unreleased". `bin/release` moves them under the new versio
 
 ## Unreleased
 
+- **Credit inside the image file** works for WebP too, animated ones included. GIF files are still saved as they are.
 - Fixed: now and then a click gave "This page can't be read" on a page that could be, because Chrome's access to it came a moment late. CreditLine tries once more.
 - Fixed: on a page without an image or a stated license, the toolbar button asked you to check the credit, and only then said that there was no image. It says so at once.
 - Nothing changes in Chrome: `npm run package:firefox` makes a Firefox package from the same files, for trying out. It isn't published.

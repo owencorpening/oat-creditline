@@ -248,15 +248,109 @@
     return join([b.subarray(0, at[0]), made, b.subarray(at[1])]);
   }
 
+  // --- WebP ---
+  // Chunks in a RIFF container, sizes little-endian, each padded to an even length:
+  // https://developers.google.com/speed/webp/docs/riff_container
+  var VP8X_ALPHA = 0x10, VP8X_XMP = 0x04, VP8X_ANIMATION = 0x02;
+  function le(b, i, count) {
+    var v = 0;
+    while (count--) v = v * 256 + b[i + count];
+    return v;
+  }
+  function leBytes(v, count) {
+    var out = new Uint8Array(count);
+    for (var i = 0; i < count; i++) { out[i] = v % 256; v = Math.floor(v / 256); }
+    return out;
+  }
+  function riffChunk(type, data) {
+    return join([bytesOf(type), leBytes(data.length, 4), data, new Uint8Array(data.length % 2)]);
+  }
+
+  // A picture's own size, and whether it says it has transparency.
+  function webpPicture(b, type, data, end) {
+    var out;
+    if (type === 'VP8 ') {
+      if (end - data < 10 || (b[data] & 1) || !startsWith(b, data + 3, end, '\x9d\x01\x2a')) stop('damaged');
+      out = { width: le(b, data + 6, 2) & 0x3fff, height: le(b, data + 8, 2) & 0x3fff, alpha: false };
+    } else {
+      if (end - data < 5 || b[data] !== 0x2f || b[data + 4] >> 5) stop('damaged');
+      var bits = le(b, data + 1, 4);
+      out = { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1, alpha: !!((bits >>> 28) & 1) };
+    }
+    if (!out.width || !out.height) stop('damaged');
+    return out;
+  }
+
+  function embedWebp(b, credit) {
+    // Bytes missing at the end, or some after it that the file doesn't count.
+    var length = b.length < 12 ? -1 : le(b, 4, 4) + 8;
+    if (length !== b.length) stop(length > b.length || length < 0 ? 'damaged' : 'unfamiliar');
+    var has = {}, header = -1, picture = null, frames = 0, animation = false, others = false, xmp = null, xmpAt = null, insertAt = 0;
+    for (var i = 12; i < b.length;) {
+      if (i + 8 > b.length) stop('damaged');
+      var type = ascii(b, i, i + 4), size = le(b, i + 4, 4), data = i + 8, end = data + size, next = end + (size % 2);
+      if (next > b.length) stop('damaged');
+      if (type === 'C2PA') stop('signed');
+      if (type === 'VP8X') {
+        if (i !== 12 || size < 10) stop('damaged');
+        header = data;
+      } else if (type === 'VP8 ' || type === 'VP8L') {
+        if (picture) stop('damaged');
+        picture = webpPicture(b, type, data, end);
+      } else {
+        others = true;
+        if (type === 'ANIM') animation = true;
+        if (type === 'ANMF') {
+          if (size < 24) stop('damaged');
+          frames++;
+        }
+        // Some programs put JPEG's 'Exif' heading before the EXIF.
+        if (type === 'EXIF') readExif(b, data + (startsWith(b, data, end, 'Exif\0\0') ? 6 : 0), end, has);
+        if (type === 'XMP ') {
+          if (xmp !== null) stop('unfamiliar');
+          xmp = utf8(b.subarray(data, end));
+          xmpAt = [i, next];
+        }
+      }
+      // XMP belongs after the picture and the EXIF, before chunks of other programs.
+      if (/^(VP8[ LX]|ICCP|ANIM|ANMF|ALPH|EXIF)$/.test(type)) insertAt = next;
+      i = next;
+    }
+
+    var start;
+    if (header < 0) {
+      // A plain file is one picture and nothing else. XMP needs the extended header.
+      if (!picture) stop('damaged');
+      if (others) stop('unfamiliar');
+      start = riffChunk('VP8X', join([new Uint8Array([VP8X_XMP | (picture.alpha ? VP8X_ALPHA : 0), 0, 0, 0]),
+        leBytes(picture.width - 1, 3), leBytes(picture.height - 1, 3)]));
+    } else {
+      if (b[header] & VP8X_ANIMATION) {
+        if (!animation || !frames || picture) stop('damaged');
+      } else if (!picture || picture.width !== le(b, header + 4, 3) + 1 || picture.height !== le(b, header + 7, 3) + 1) stop('damaged');
+      start = b.slice(12, header + 10);
+      start[8] |= VP8X_XMP;
+    }
+    if (xmp !== null) readXmp(xmp, has);
+    var fields = fieldsToAdd(credit, has);
+    if (!fields.length) stop('already');
+    var at = xmpAt || [insertAt, insertAt];
+    var body = join([bytesOf('WEBP'), start, b.subarray(header < 0 ? 12 : header + 10, at[0]),
+      riffChunk('XMP ', bytesOf(packet(fields, xmp))), b.subarray(at[1])]);
+    return join([bytesOf('RIFF'), leBytes(body.length, 4), body]);
+  }
+
+  var EMBED = { jpeg: embedJpeg, png: embedPng, webp: embedWebp };
+
   // bytes: Uint8Array. credit: { creator, title, credit, source, webStatement },
   // blank for what isn't known. Returns { bytes, type } with the credit in the
-  // file, or { reason } and the original is to be used: 'webp', 'gif', 'type',
+  // file, or { reason } and the original is to be used: 'gif', 'type',
   // 'damaged', 'unfamiliar', 'signed', 'already' (the file has its own).
   function embedCredit(bytes, credit) {
     try {
       var kind = imageKind(bytes);
-      if (kind !== 'jpeg' && kind !== 'png') return { reason: kind || 'type' };
-      return { bytes: kind === 'jpeg' ? embedJpeg(bytes, credit) : embedPng(bytes, credit), type: 'image/' + kind };
+      if (!EMBED[kind]) return { reason: kind || 'type' };
+      return { bytes: EMBED[kind](bytes, credit), type: 'image/' + kind };
     } catch (e) {
       return { reason: e instanceof Unusable ? e.reason : 'damaged' };
     }
