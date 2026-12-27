@@ -4,6 +4,8 @@ New entries go under "Unreleased". `bin/release` moves them under the new versio
 
 ## Unreleased
 
+- **Keyboard and screen readers:** the message after a save no longer takes the focus: Tab still goes to **Copy credit**, then on from where you were. In the check before saving, Tab stays inside, and the focus goes back when it closes. On the credits list, each table has its article's name and each row its file's, and deleting a row moves you to the next one. Errors on both pages belong to their field.
+- Fixed: links in small text on the credits list and the options page, and the grey example text in the options, were too faint to read easily.
 - **Credit inside the image file** works for WebP too, animated ones included. GIF files are still saved as they are.
 - Fixed: now and then a click gave "This page can't be read" on a page that could be, because Chrome's access to it came a moment late. CreditLine tries once more.
 - Fixed: on a page without an image or a stated license, the toolbar button asked you to check the credit, and only then said that there was no image. It says so at once.

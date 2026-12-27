@@ -197,7 +197,7 @@ check('the credits list: the CSV, the signed list and one record are saved', asy
   const record = await arrives('.json');
   const list = await firefox.extensionPage('credits.html');
   await until('the list is there', () => firefox.run(list, () => !!document.querySelector('#list td')));
-  await firefox.pressOwn(list, '#list button[aria-label^="Copy the credit"]');
+  await firefox.pressOwn(list, '#list button[aria-label^="Copy credit of"]');
   await until('its credit is copied', () => firefox.run(list, () => document.querySelector('#note').textContent.startsWith('Credit copied')));
   assert.match((await firefox.clipboard()).html, /Ann Lee<\/a>/);
   await firefox.pressOwn(list, '#export');
