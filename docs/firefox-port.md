@@ -1,6 +1,6 @@
 # Firefox port
 
-Researched, built and tried on 2026-12-25, on version 2.0.0. Nothing was submitted and no
+Researched, built and tried on 2026-12-25, on version 2.0.0; more was tried on 2026-12-27. Nothing was submitted and no
 Mozilla account was made.
 
 ## Where it stands: ready to submit
@@ -13,7 +13,7 @@ The package is built, passes Mozilla's checks with no errors or warnings, and wo
 | :--- | :--- |
 | `npm run package:firefox` | Makes the Chrome zip as before, then `dist/creditline-<version>-firefox.zip` from it |
 | `npm run lint:firefox` | Mozilla's checks, `web-ext` 10.10.0. Make the package first |
-| `npm run test:firefox` | Makes the package and tries it in a headless Firefox with a temporary profile, on local pages. `FIREFOX_PATH` picks another Firefox. About 35 seconds |
+| `npm run test:firefox` | Makes the package and tries it in a headless Firefox with a temporary profile, on local pages. `FIREFOX_PATH` picks another Firefox. About a minute |
 
 GitHub Actions makes and lints the package, but doesn't start Firefox.
 
@@ -27,7 +27,7 @@ From MDN and its compatibility data, read 2026-12-25. "Tried" means in the test 
 | Saving the files | `downloads.download` with a folder, `overwrite` and `saveAs: false` | Since 47. **Refuses `data:` addresses** ("Access denied for URL data:"); MDN doesn't mention that | Yes, changed |
 | Checking a larger version | `downloads.search`, `onChanged`, `cancel`, `removeFile`, `erase` | Since 47 or 48 | Yes |
 | Right-click menu | `contextMenus`, made in `onInstalled` | Another name for `menus`. Kept when the background page closes | Yes |
-| The toolbar button's own menu | `contexts: ['action']` | Since 109 | No |
+| The toolbar button's own menu | `contexts: ['action']` | Since 109 | Yes |
 | Reading the page, the message and the form | `scripting.executeScript` with a function, `activeTab` | Since 102. Waits for a promise, as Chrome does | Yes |
 | Toolbar button | `action.onClicked`, badge, title | Since 109 | Click yes; badge and title no |
 | Copy credit | `navigator.clipboard.write`, `ClipboardItem` | Since 127, right after a click | Yes |
@@ -67,21 +67,35 @@ an image in a grid, that version missing, the form left open longer than Firefox
 page, the menu after the background page has closed, a page without an image, another folder,
 the credit written into a JPEG and a PNG, Copy credit in the list, the CSV and the signed list.
 
+Added on 2026-12-27, in the same two versions. Nothing had to be fixed:
+
+- **Credits list and current article** in the toolbar button's own menu opens the list, and
+  saves nothing.
+- With "Always ask you where to save files" on, the files are saved without a question.
+- An image over 10 MB is saved as it is, and the message says so. Just under 10 MB, the credit
+  is written into it.
+- WebP, still and animated: the credit is in the file, and Firefox shows the same picture.
+  A GIF is saved as it is, and the message says so.
+- Private windows: the menu isn't there until CreditLine is allowed in them, and then saving works.
+
 ## Differences from Chrome
 
 - Firefox puts the button in its Extensions panel (the puzzle piece). People can pin it.
 - Firefox opens its downloads panel when a file is saved. A setting of Firefox turns that off.
 - The question for site access reads "access your data for all websites".
 - CreditLine doesn't run in private windows until someone allows it in Firefox's add-on settings.
+  What is saved from one stays, as anywhere: the files, the row in the credits list, and the
+  entries in Firefox's ordinary downloads list.
 
 ## Not checked
 
+These need a person, a real site or another computer:
+
 - Real Unsplash, Pexels, Pixabay, Wikimedia Commons or Flickr pages in Firefox. The test uses
-  small copies of two of the layouts.
-- Firefox's question for site access: the test's profile answers yes by itself.
-- **Credits list and current article** in the toolbar button's own menu.
-- Private windows, and "Always ask you where to save files" turned on.
-- An image over 10 MB, and a WebP or GIF.
+  small copies of two of the layouts, and nothing in it may leave the computer.
+- Firefox's question for site access: the test's profile answers yes by itself. See it once by
+  hand, in step 2 below.
+- The switch for private windows in Firefox's add-on settings: the test sets what it sets.
 - Windows, macOS and Android. Leave Android out: it has no right-click menu for this.
 - Edge and Safari, which this port doesn't cover.
 

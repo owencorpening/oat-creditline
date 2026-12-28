@@ -142,19 +142,58 @@ async function open() {
     });
 
     // Right-clicks an element, then chooses the item from Firefox's own menu.
-    async function rightClick(tab, selector, label) {
+    // In another window than the first, `within` runs a function in that window.
+    async function rightClick(tab, selector, label, within) {
       await press(tab, selector, 2);
-      const labels = () => inFirefox(() => {
-        const menu = document.getElementById('contentAreaContextMenu');
-        return menu.state === 'open' ? [...menu.querySelectorAll('menuitem')].filter(i => !i.hidden).map(i => i.label) : null;
-      });
-      const shown = await until('the right-click menu opens', labels);
-      if (!shown.includes(label)) throw new Error(`"${label}" isn't in the menu: ${shown.join(', ')}`);
-      await inFirefox(text => {
-        const menu = document.getElementById('contentAreaContextMenu');
-        menu.activateItem([...menu.querySelectorAll('menuitem')].find(i => i.label === text));
-      }, label);
+      await choose('contentAreaContextMenu', label, within);
     }
+    // What an open menu of Firefox's offers.
+    const offers = (id, within = inFirefox) => until('the right-click menu opens', () => within(id => {
+      const menu = document.getElementById(id);
+      return menu.state === 'open' ? [...menu.querySelectorAll('menuitem')].filter(i => !i.hidden).map(i => i.label) : null;
+    }, id));
+    async function choose(id, label, within = inFirefox) {
+      const shown = await offers(id, within);
+      if (!shown.includes(label)) throw new Error(`"${label}" isn't in the menu: ${shown.join(', ')}`);
+      await within((id, text) => {
+        const menu = document.getElementById(id);
+        menu.activateItem([...menu.querySelectorAll('menuitem')].find(i => i.label === text));
+      }, id, label);
+    }
+
+    // Right-clicks the toolbar button itself, and chooses from its own menu.
+    async function buttonMenu(label) {
+      await inFirefox(async id => {
+        const widget = id.replace(/[^a-z0-9_-]/gi, '_') + '-browser-action';
+        CustomizableUI.addWidgetToArea(widget, 'nav-bar');
+        const node = await CustomizableUI.getWidget(widget).forWindow(window).node;
+        const b = node.querySelector('.unified-extensions-item-action-button').getBoundingClientRect();
+        for (const event of ['mousedown', 'contextmenu', 'mouseup']) window.synthesizeMouseEvent(event, b.x + b.width / 2, b.y + b.height / 2, { button: 2, clickCount: 1 }, { isDOMEventSynthesized: false });
+      }, ID);
+      await choose('toolbar-context-menu', label);
+    }
+
+    // Allows or forbids private windows, as the switch in Firefox's add-on settings does.
+    const allowPrivate = on => inFirefox(async (id, on) => {
+      const { ExtensionPermissions } = ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs');
+      const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs');
+      await ExtensionPermissions[on ? 'add' : 'remove'](id, { permissions: ['internal:privateBrowsingAllowed'], origins: [] });
+      await (await AddonManager.getAddonByID(id)).reload();
+      await WebExtensionPolicy.getByID(id).readyPromise;
+    }, ID, on);
+    // Opens a private window: { tab, within, close }.
+    async function privateWindow(url) {
+      const tree = async scope => (await send('browsingContext.getTree', scope ? { 'moz:scope': scope } : {})).contexts.map(c => c.context);
+      const windows = await tree('chrome'), tabs = await tree();
+      await inFirefox(() => { OpenBrowserWindow({ private: true }); });
+      const added = (scope, before) => until('the private window opens', async () => (await tree(scope)).find(c => !before.includes(c)));
+      const win = await added('chrome', windows), tab = await added('', tabs);
+      const within = (fn, ...args) => run(win, fn, ...args);
+      await until('it is ready', () => within(() => typeof gBrowser === 'object' && PrivateBrowsingUtils.isWindowPrivate(window) && gBrowserInit.delayedStartupFinished));
+      await send('browsingContext.navigate', { context: tab, url, wait: 'complete' });
+      return { tab, within, close: () => within(() => { setTimeout(() => window.close(), 0); }) };
+    }
+    const setting = (name, value) => inFirefox((name, value) => { Services.prefs.setBoolPref(name, value); }, name, value);
 
     // Clicks the extension's toolbar button, which Firefox first puts in its Extensions panel.
     async function toolbar(tab) {
@@ -171,7 +210,7 @@ async function open() {
       .map(f => path.relative(downloads, path.join(f.parentPath, f.name)).split(path.sep).join('/')).sort();
 
     return {
-      version: capabilities.browserVersion, extension, web, downloads, close, send, run, press, pressOwn, type, rightClick, toolbar, inFirefox, saved,
+      version: capabilities.browserVersion, extension, web, downloads, close, send, run, press, pressOwn, type, rightClick, toolbar, buttonMenu, offers, allowPrivate, privateWindow, setting, inFirefox, saved,
       read: name => fs.readFileSync(path.join(downloads, name)),
       async visit(url) {
         const { context } = await send('browsingContext.create', { type: 'tab' });

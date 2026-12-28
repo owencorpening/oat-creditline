@@ -1,6 +1,8 @@
 // The Firefox package in a real, headless Firefox: npm run test:firefox. See browser.js for how it stays on this
 // computer. Unlike the Chromium tests it uses the browser's own right-click menu.
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { after, afterEach, before, test } = require('node:test');
 const IALEmbed = require('../../extension/embed');
 const { open, until, ID, IDLE_MS, version } = require('./browser');
@@ -74,7 +76,7 @@ afterEach(async () => {
   await firefox.run(own, async () => { await browser.storage.local.clear(); await browser.permissions.remove({ origins: ['https://*/*'] }); });
   const { contexts } = await firefox.send('browsingContext.getTree');
   for (const { context } of contexts.slice(1)) await firefox.send('browsingContext.close', { context });
-  for (const name of firefox.saved()) require('fs').rmSync(require('path').join(firefox.downloads, name));
+  for (const name of firefox.saved()) fs.rmSync(path.join(firefox.downloads, name));
 });
 
 check('it installs with the ID in its manifest', async () => assert.equal(firefox.extension, ID));
@@ -209,6 +211,132 @@ check('the credits list: the CSV, the signed list and one record are saved', asy
     return name;
   });
   assert.match(firefox.read(signed).toString('utf8'), /signature/i);
+});
+
+check('Credits list and current article, in the toolbar button\'s own menu, opens the list', async () => {
+  await firefox.visit(PHOTO);
+  await firefox.buttonMenu('Credits list and current article');
+  await until('the list opens', async () => (await firefox.send('browsingContext.getTree')).contexts.some(c => /^moz-extension:.*\/credits\.html$/.test(c.url)));
+  assert.deepEqual(firefox.saved(), [], 'the click on the menu saved nothing');
+});
+
+check('"Always ask you where to save files": the files are saved without a question', async () => {
+  await firefox.setting('browser.download.useDownloadDir', false);
+  try {
+    const tab = await firefox.visit(PHOTO);
+    await firefox.rightClick(tab, '#wave', 'Log this image');
+    await toast(tab, 'Saved to Downloads/CreditLine');
+    assert.match(await arrives('.jpg'), /^CreditLine\//);
+    await arrives('.json');
+    // The larger version is downloaded another way.
+    const grid = await firefox.visit('https://unsplash.com/s/photos/boats');
+    await firefox.rightClick(grid, '#boat', 'Log this image');
+    await toast(grid, 'Photographer: Bo Chen');
+    await until('all four files', () => firefox.saved().length === 4);
+  } finally { await firefox.setting('browser.download.useDownloadDir', true); }
+});
+
+// An Unsplash page with one image, whose credit needs no checking.
+async function showing(name, file) {
+  const src = `https://images.unsplash.com/${name}`;
+  firefox.web.files.set(src.replace('https://', ''), file);
+  firefox.web.files.set(`unsplash.com/photos/${name}`, page('Photo', `<a href="/@ann">Ann Lee</a><br><img id="it" width="200" alt="${name}" src="${src}">`,
+    '<meta property="og:title" content="Photo by Ann Lee on Unsplash">'));
+  return firefox.visit(`https://unsplash.com/photos/${name}`);
+}
+async function writeCredits() {
+  const options = await firefox.extensionPage('options.html');
+  await firefox.pressOwn(options, '#embedCredit');
+  await firefox.pressOwn(options, '#save');
+  await until('it is saved', () => firefox.run(options, () => document.querySelector('#status').textContent === 'Saved.'));
+}
+const fixture = name => fs.readFileSync(path.join(__dirname, '../fixtures', name));
+// A JPEG of this many bytes: comments are added before its picture.
+function jpegOf(size) {
+  const { body } = images.wave, parts = [body.subarray(0, 2)];
+  for (let left = size - body.length; left > 0;) {
+    const n = left > 65537 ? Math.min(65537, left - 4) : left; // the last one needs 4 bytes at least
+    const comment = Buffer.alloc(n, 0x20);
+    comment.writeUInt16BE(0xfffe, 0);
+    comment.writeUInt16BE(n - 2, 2);
+    parts.push(comment);
+    left -= n;
+  }
+  return Buffer.concat([...parts, body.subarray(2)]);
+}
+const MB = 1024 * 1024;
+
+check('an image over 10 MB is saved as it is, and just under it the credit is written into it', async () => {
+  await writeCredits();
+  const big = jpegOf(11 * MB), nearly = jpegOf(10 * MB - 5000);
+  const tab = await showing('big.jpg', { type: 'image/jpeg', body: big });
+  await firefox.rightClick(tab, '#it', 'Log this image');
+  await toast(tab, 'the file is over 10 MB');
+  await until('the whole file', async () => firefox.read(await arrives('.jpg')).equals(big));
+  const first = await arrives('.jpg');
+
+  const other = await showing('nearly.jpg', { type: 'image/jpeg', body: nearly });
+  await firefox.rightClick(other, '#it', 'Log this image');
+  await toast(other, 'Credit written into the file');
+  const name = await until('the second file', () => firefox.saved().find(n => n.endsWith('.jpg') && n !== first));
+  await until('the whole file', () => firefox.read(name).length > nearly.length);
+  const saved = firefox.read(name);
+  assert.ok(saved.includes('Ann Lee'));
+  assert.ok(saved.subarray(-images.wave.body.length + 1000).equals(nearly.subarray(-images.wave.body.length + 1000)), 'the picture is unchanged');
+});
+
+for (const kind of ['lossy', 'animated']) check(`WebP (${kind}): saved with the credit in it, and Firefox still shows it`, async () => {
+  await writeCredits();
+  const was = fixture(`${kind}.webp`);
+  const tab = await showing(`${kind}.webp`, { type: 'image/webp', body: was });
+  await firefox.rightClick(tab, '#it', 'Log this image');
+  await toast(tab, 'Credit written into the file');
+  const saved = firefox.read(await arrives('.webp'));
+  assert.ok(saved.length > was.length && saved.includes('Ann Lee'));
+  assert.equal(json(await arrives('.json')).creator, 'Ann Lee');
+  // The pixels of the first picture, and how many pictures there are.
+  const look = bytes => firefox.run(tab, async data => {
+    const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+    const c = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    c.drawImage(bitmap, 0, 0);
+    const { data: pixels } = c.getImageData(0, 0, bitmap.width, bitmap.height);
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', pixels));
+    return [bitmap.width, bitmap.height, [...hash].join()];
+  }, bytes.toString('base64'));
+  assert.deepEqual(await look(saved), await look(was));
+  const frames = b => b.toString('latin1').split('ANMF').length;
+  assert.equal(frames(saved), frames(was));
+});
+
+check('GIF: saved as it is, and the message says why there is no credit in it', async () => {
+  await writeCredits();
+  const gif = Buffer.from('R0lGODlhAQABAIAAAP8AAP///ywAAAAAAQABAAACAkQBADs=', 'base64');
+  const tab = await showing('dot.gif', { type: 'image/gif', body: gif });
+  await firefox.rightClick(tab, '#it', 'Log this image');
+  await toast(tab, 'GIF files are saved as they are');
+  assert.ok(firefox.read(await arrives('.gif')).equals(gif));
+  assert.equal(json(await arrives('.json')).creator, 'Ann Lee');
+});
+
+check('private windows: not there until it is allowed, and then it works', async () => {
+  const shut = await firefox.privateWindow(PHOTO);
+  await firefox.press(shut.tab, '#wave', 2);
+  const shown = await firefox.offers('contentAreaContextMenu', shut.within);
+  assert.ok(shown.length > 3 && !shown.includes('Log this image'), shown.join(', '));
+  await shut.close();
+
+  await firefox.allowPrivate(true);
+  try {
+    const open = await firefox.privateWindow(PHOTO);
+    await firefox.rightClick(open.tab, '#wave', 'Log this image', open.within);
+    await toast(open.tab, 'Saved to Downloads/CreditLine');
+    assert.ok(firefox.read(await arrives('.jpg')).equals(images.wave.body));
+    assert.equal(json(await arrives('.json')).creator, 'Ann Lee');
+    await open.close();
+    const list = await firefox.extensionPage('credits.html');
+    await until('it is in the list', () => firefox.run(list, () => /Blue wave/.test((document.querySelector('#list td') || { parentElement: { innerText: '' } }).parentElement.innerText)));
+  } finally { await firefox.allowPrivate(false); }
 });
 
 check('nothing was asked for that isn\'t part of the test', async () => assert.deepEqual(firefox.strays(), []));
