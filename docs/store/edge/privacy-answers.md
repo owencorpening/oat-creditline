@@ -2,7 +2,7 @@
 
 For the **Privacy** page in Partner Center
 ([Microsoft's description, step 6](https://learn.microsoft.com/en-us/microsoft-edge/extensions/publish/publish-extension)).
-The answers match the code on `master` on 2026-12-25. **OWEN** marks what only
+The answers match the code on `master` on 2026-12-31. **OWEN** marks what only
 you can decide or certify.
 
 ## Single purpose description
@@ -82,7 +82,10 @@ the image being saved. Neither is run.
 
 **OWEN: your call, because it is your public statement.** The facts:
 
-- Nothing reaches you or any server of yours.
+- Nothing CreditLine reads or keeps reaches you or any server of yours. When someone
+  removes it, the browser opens the goodbye page on your site (`background.js`). That is
+  an ordinary page visit, counted by GoatCounter like any other, and its address
+  carries nothing from the extension.
 - CreditLine reads the page it is used on, and keeps the page's address, title
   and time of each save on the user's computer.
 - The page we read doesn't say whether data that never leaves the computer

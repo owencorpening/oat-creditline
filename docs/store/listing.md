@@ -60,7 +60,7 @@ Good to know
 - Chrome doesn't let extensions read some pages, such as its own settings pages.
 
 Privacy
-CreditLine reads a page only when you use it there. It has no account, analytics or server, and sends nothing to the developer. The image is downloaded from the site that hosts it, and on some search grids CreditLine opens the photo's own page on the same site to find the photographer's name.
+CreditLine reads a page only when you use it there. It has no account, analytics or server, and sends nothing to the developer. The image is downloaded from the site that hosts it, and on some search grids CreditLine opens the photo's own page on the same site to find the photographer's name. If you remove it, your browser opens a page on my website that asks why. Answering is optional, and the page's address says nothing about you.
 ```
 
 ### Category

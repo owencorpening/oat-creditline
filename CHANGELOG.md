@@ -4,6 +4,7 @@ New entries go under "Unreleased". `bin/release` moves them under the new versio
 
 ## Unreleased
 
+- **Send feedback** on the options page opens a page on owensappliedthinking.com with ways to reach me. When you remove CreditLine, your browser opens a page there that asks why; answering is optional. The extension sends nothing itself, and asks for no new permission.
 - **Keyboard and screen readers:** the message after a save no longer takes the focus: Tab still goes to **Copy credit**, then on from where you were. In the check before saving, Tab stays inside, and the focus goes back when it closes. On the credits list, each table has its article's name and each row its file's, and deleting a row moves you to the next one. Errors on both pages belong to their field.
 - Fixed: links in small text on the credits list and the options page, and the grey example text in the options, were too faint to read easily.
 - **Credit inside the image file** works for WebP too, animated ones included. GIF files are still saved as they are.

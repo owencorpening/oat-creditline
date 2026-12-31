@@ -6,7 +6,16 @@ importScripts('capture.js', 'embed.js');
 // copied credit. Nothing has to be set up: a fresh install works as it is.
 var DEFAULTS = { folder: IAL.DEFAULT_FOLDER, article: '', creditFormat: IAL.DEFAULT_CREDIT_FORMAT, embedCredit: false };
 
+// When CreditLine is removed, the browser opens this page, which asks why. The
+// address is the same for everyone and says nothing about them. Set at install,
+// at each update and at each browser start.
+function askWhyWhenRemoved() {
+  chrome.runtime.setUninstallURL('https://owensappliedthinking.com/tools/creditline/goodbye/');
+}
+chrome.runtime.onStartup.addListener(askWhyWhenRemoved);
+
 chrome.runtime.onInstalled.addListener(function () {
+  askWhyWhenRemoved();
   chrome.contextMenus.create({ id: 'log-image', title: 'Log this image', contexts: ['image'] });
   chrome.contextMenus.create({ id: 'log-page', title: "Log this page's image", contexts: ['page'] });
   // On the toolbar button's own right-click menu; a plain click still saves.

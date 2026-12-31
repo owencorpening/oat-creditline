@@ -124,7 +124,7 @@ describe('capture', () => {
       AbortController, Response,
       fetch: () => { fetched++; return body ? Promise.resolve(new Response(body.bytes || body, { status: body.status || 200, headers: body.headers || {} })) : Promise.reject(new Error('no network')); },
       chrome: {
-        runtime: { onInstalled: { addListener() {} }, getManifest: () => ({ version: '2.0.0' }) },
+        runtime: { onInstalled: { addListener() {} }, onStartup: { addListener() {} }, getManifest: () => ({ version: '2.0.0' }) },
         permissions: { onRemoved: { addListener(fn) { stored.onRemoved = fn; } }, contains: () => Promise.resolve(sites) },
         contextMenus: { onClicked: { addListener() {} }, create() {} },
         action: { onClicked: { addListener() {} }, setBadgeBackgroundColor() {}, setBadgeText() {}, setTitle() { finished = true; } },

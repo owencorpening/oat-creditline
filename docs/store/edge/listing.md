@@ -70,7 +70,7 @@ GOOD TO KNOW
 • The signed list needs version 137 or later of Microsoft Edge.
 
 PRIVACY
-CreditLine reads a page only when you use it there. It has no account, analytics or server, and sends nothing to the developer. The image is downloaded from the site that hosts it, and on some search grids CreditLine opens the photo's own page on the same site to find the photographer's name. Writing the credit into the file is off by default; turning it on asks for access to websites, which is used only to read the image you are saving, and turning it off gives that access back.
+CreditLine reads a page only when you use it there. It has no account, analytics or server, and sends nothing to the developer. The image is downloaded from the site that hosts it, and on some search grids CreditLine opens the photo's own page on the same site to find the photographer's name. Writing the credit into the file is off by default; turning it on asks for access to websites, which is used only to read the image you are saving, and turning it off gives that access back. If you remove it, your browser opens a page on my website that asks why. Answering is optional, and the page's address says nothing about you.
 
 CreditLine is an independent tool. It is not made or endorsed by Unsplash, Pexels, Pixabay or the Wikimedia Foundation.
 
