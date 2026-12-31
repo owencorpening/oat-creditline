@@ -136,7 +136,7 @@ async function readable(p) {
 
 check('options: every control by Tab, in order and seen; names and explanations; a bad folder takes you back to it', async () => {
   const p = await chrome.extensionPage('options.html');
-  assert.equal(await tabThrough(p), 6);
+  assert.equal(await tabThrough(p), 7);
   const nodes = await allNamed(p);
   const box = nodes.find(n => n.role === 'checkbox');
   assert.match(box.description, /asks to let CreditLine read and change your data on all websites/);

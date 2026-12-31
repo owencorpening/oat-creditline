@@ -159,6 +159,15 @@ describe('extension package', () => {
     expect(manifest).not.toHaveProperty('optional_permissions');
   });
 
+  test('feedback link and goodbye page: fixed addresses, with nothing added', () => {
+    const pages = 'https://owensappliedthinking.com/tools/creditline/';
+    expect(fs.readFileSync(ext('options.html'), 'utf8')).toContain(`href="${pages}feedback/" target="_blank" rel="noopener">Send feedback</a>`);
+    const bg = fs.readFileSync(ext('background.js'), 'utf8');
+    expect(bg.match(/setUninstallURL\(.*\)/g)).toEqual([`setUninstallURL('${pages}goodbye/')`]);
+    expect(bg).toMatch(/onInstalled\.addListener\(function \(\) \{\s*askWhyWhenRemoved\(\);/);
+    expect(bg).toContain('onStartup.addListener(askWhyWhenRemoved)');
+  });
+
   test('the store zip holds every file the extension uses', () => {
     const line = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'package-extension.sh'), 'utf8').match(/cp -R manifest\.json .*$/m)[0];
     fs.readdirSync(ext('.')).filter(f => f !== 'README.md').forEach(f => expect(line.split(' ')).toContain(f));
@@ -176,7 +185,7 @@ describe('extension package', () => {
     const on = name => ({ addListener: fn => { listeners[name] = fn; } });
     const sandbox = {
       chrome: {
-        runtime: { onInstalled: on('installed') },
+        runtime: { onInstalled: on('installed'), onStartup: on('startup') },
         contextMenus: { onClicked: on('menu'), create: () => {} },
         action: { onClicked: on('action') },
         permissions: { onRemoved: on('removed') },
@@ -187,7 +196,7 @@ describe('extension package', () => {
     sandbox.self = sandbox;
     vm.createContext(sandbox);
     vm.runInContext(fs.readFileSync(ext('background.js'), 'utf8'), sandbox);
-    expect(Object.keys(listeners).sort()).toEqual(['action', 'installed', 'menu', 'removed']);
+    expect(Object.keys(listeners).sort()).toEqual(['action', 'installed', 'menu', 'removed', 'startup']);
     expect(typeof sandbox.IAL.buildCapture).toBe('function');
   });
 });
