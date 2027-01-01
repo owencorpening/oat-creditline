@@ -352,7 +352,7 @@ function showToast(lines, ok, credit) {
   if (old) old.remove();
   var box = document.createElement('div');
   box.id = id;
-  box.style.cssText = 'position:fixed;z-index:2147483647;right:16px;bottom:16px;max-width:360px;' +
+  box.style.cssText = 'position:fixed;z-index:2147483647;right:16px;bottom:16px;max-width:360px;overflow-wrap:anywhere;' +
     'padding:12px 14px;border-radius:8px;font:14px/1.4 system-ui,sans-serif;white-space:pre-line;opacity:0;' +
     'box-shadow:0 4px 16px rgba(0,0,0,.25);color:#F4F1EA;background:' + (ok ? '#2D4E36' : '#7A2E2E');
   var message = document.createElement('div');

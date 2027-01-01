@@ -61,6 +61,8 @@ const PAGES = {
     <table><tr><td id="fileinfotpl_aut">Author</td><td>Kim Lee</td></tr></table>
     <div class="licensetpl" style="display:none"><span class="licensetpl_link">https://creativecommons.org/licenses/by-sa/4.0</span><span class="licensetpl_short">CC BY-SA 4.0</span></div>`,
   '<title>File:Peak.jpg - Wikimedia Commons</title><meta property="og:image" content="https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Peak.jpg/200px-Peak.jpg">'),
+  // A title that makes a file name wider than the message.
+  'www.pexels.com/photo/long-name-7/': plain(`<img src="${WAVE}">`, '<title>Red Lighthouse on Top of Hills Beside Sea Under a Cloudy Sky</title>'),
   // No license anywhere, and a title that a spreadsheet would run as a formula.
   'photos.example/formula': plain('<img src="https://photos.example/chart.png">', '<title>=1+1 "sum", né</title>'),
   'photos.example/text': plain('<p>Only words here.</p>', '<title>Words</title>')
@@ -162,6 +164,13 @@ check('the toolbar button saves the image and its record, and saving again repla
   await toast(page, 'Saved to Downloads/CreditLine');
   await until('the record is newer', () => json(chrome, record).capturedAt > capturedAt);
   assert.deepEqual(chrome.saved(), [image, record]);
+});
+
+check('a long file name stays inside the message', async () => {
+  const { page, image } = await save('https://www.pexels.com/photo/long-name-7/');
+  assert.ok(image.length > 50, `${image} is long enough to need a second line`);
+  const [words, room] = await page.locator('#ial-toast').evaluate(box => [box.scrollWidth, box.clientWidth]);
+  assert.ok(words <= room, `the words are ${words} px wide, and the message ${room} px`);
 });
 
 check('Copy credit on the message copies rich text, and plain text beside it', async () => {
