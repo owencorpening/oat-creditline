@@ -34,6 +34,7 @@ CreditLine no longer uses a Google Sheet. Each capture is saved to a folder insi
 - Fixed: the `openssl` commands in [docs/signed-list.md](docs/signed-list.md) said `Verified OK` for a list with rows added after the signature. **If you copied the commands, copy them again.** **Check a signed list** in CreditLine always caught it.
 - Signed lists: when the browser lost its key, or the key is damaged, the next export makes a new one and says so, with the old fingerprint. Before, a damaged key could leave the page on "Signing…" for good, and a lost one was replaced without a word. If the key can't be saved, nothing is exported.
 - Fixed: when this browser's own key couldn't be read, checking a list said that the list wasn't signed by it.
+- Fixed: a long file name ran out of the message after a save. It goes on to the next line.
 
 ## 1.2.0 (2026-12-20)
 
