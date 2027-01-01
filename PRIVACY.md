@@ -32,7 +32,7 @@ You can edit or delete a row, or delete an article's rows or the whole list on t
 
 ## When you remove it
 
-From the first version after 2.0.0, your browser opens a page on the author's website, owensappliedthinking.com, when you remove CreditLine. It asks why. Answering is optional: each reason is a link, and there is no form. The page's address is the same for everyone and carries nothing from the extension. As on the rest of that website, a visit is counted with the page address (which includes the reason, if you pick one), the referring site, screen size, browser and country, without cookies. **Send feedback** on the options page opens a page on the same website, only when you click it.
+From version 2.0.0, your browser opens a page on the author's website, owensappliedthinking.com, when you remove CreditLine. It asks why. Answering is optional: each reason is a link, and there is no form. The page's address is the same for everyone and carries nothing from the extension. As on the rest of that website, a visit is counted with the page address (which includes the reason, if you pick one), the referring site, screen size, browser and country, without cookies. **Send feedback** on the options page opens a page on the same website, only when you click it.
 
 ## Contact
 
