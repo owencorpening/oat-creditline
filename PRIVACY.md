@@ -18,6 +18,8 @@ Nothing is sent to the author or to any other server. CreditLine has no server, 
 
 If you turn on **Also write the credit into the image file**, which is off by default, Chrome asks you to give CreditLine access to websites. CreditLine then uses it for one thing: when you save an image, it reads that image from the site that hosts it, without your cookies, and adds the creator, title, credit, source page and license link to the file saved on your computer. Anyone you give that file to can read them. It reads no other page or site. Turning the option off gives the access back.
 
+CreditLine's use of user data complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.
+
 ## What is stored
 
 The extension keeps these in Chrome's local extension storage on your computer, and sends them nowhere:

@@ -8,7 +8,6 @@ Owen's steps, in order. The text to paste is in [listing.md](listing.md).
 | --- | --- | --- |
 | The hand checks in Chrome | **Yes** | Step 2, shorter since `npm run test:chrome` |
 | Screenshots of 2.0 | **Yes**: the store requires at least one | Step 3 |
-| Limited Use sentence in PRIVACY.md | **Yes**: Chrome's policy asks for it | Step 4, your approval |
 | Listing video | No, it's optional | Not filmed or rendered. [recording-steps.md](../listing-video/recording-steps.md) |
 
 ## 1. The zip
@@ -100,13 +99,8 @@ main checkout. Its clips are already 1280x800:
 
 ## 4. Privacy policy
 
-- [ ] Decide on this sentence for PRIVACY.md, and have it on master before you
-      submit. Chrome's [Limited Use policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use)
-      requires a public statement of compliance, and PRIVACY.md has none. It's a
-      commitment in your name, so it wasn't added for you:
-
-  > CreditLine's use of user data complies with the Chrome Web Store User Data
-  > Policy, including the Limited Use requirements.
+- [x] The Limited Use sentence that Chrome asks for is in PRIVACY.md. Owen approved it
+      on 2026-12-31.
 
 ## 5. Tag the release
 
