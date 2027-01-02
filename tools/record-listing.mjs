@@ -108,8 +108,14 @@ async function launch(opt, maximized = false) {
 const extensionDir = () => path.join(ROOT, 'extension');
 // Loads extension/ unpacked. Returns the extension's ID and the start tab,
 // which stays open all run.
+// Twice, because the profile is kept between runs: the first load goes on with
+// the service worker of an earlier run while the version is the same, even
+// after an edit to background.js. The second one reads the files again.
+// (chrome.runtime.reload() leaves the extension turned off here.)
 async function loadExtension(ctx, browser) {
   const keep = ctx.pages()[0] || await ctx.newPage();
+  await browser.send('Extensions.loadUnpacked', { path: extensionDir() });
+  await sleep(1500);
   const { id } = await browser.send('Extensions.loadUnpacked', { path: extensionDir() });
   await sleep(1500);
   return { id, keep };
