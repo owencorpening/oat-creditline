@@ -279,10 +279,19 @@ check('the three menu items are there, and the one on the button opens the credi
   await list.locator('h1', { hasText: 'Credits list' }).waitFor();
 });
 
+// The options page fills in its boxes a moment after it opens, the one for writing the credit into files last. Nothing on
+// the page tells when, so this asks for the same things: they are answered in order.
+const boxesFilled = options => options.evaluate(async () => {
+  await chrome.permissions.contains({ origins: ['https://*/*'] });
+  await chrome.storage.local.get({ embedCredit: false });
+});
+
 // Two articles: one image without an article, two in "Water".
 async function fillList() {
   await save('https://unsplash.com/photos/blue-wave').then(({ page }) => page.close());
   const list = await chrome.extensionPage('credits.html');
+  // The page fills in the article too, and would empty the box again.
+  await until('the page has read the article', async () => (await list.textContent('#path')) === 'Downloads/CreditLine');
   await list.fill('#article', 'Water / Part 1');
   await list.click('#current button');
   await until('the article is saved', async () => (await list.textContent('#path')) === 'Downloads/CreditLine/Water Part 1');
@@ -464,7 +473,7 @@ check('the signing key: the same next time, and said when it is lost, damaged or
 
 check('settings: a new folder and credit format are kept and used, and a bad folder is refused', async () => {
   const options = await chrome.extensionPage('options.html');
-  assert.equal(await options.inputValue('#folder'), 'CreditLine');
+  await until('the folder is filled in', async () => (await options.inputValue('#folder')) === 'CreditLine');
   await options.fill('#folder', '../outside');
   await options.click('#save');
   await until('it is refused', async () => (await options.textContent('#status')).startsWith('Use letters'));
@@ -488,7 +497,9 @@ check('without the site access, "write the credit into the file" turns itself of
   const { image } = await save('https://unsplash.com/photos/blue-wave');
   assert.ok(chrome.read(image).equals(images.wave.body));
   assert.equal((await chrome.storage(() => chrome.storage.local.get('embedCredit'))).embedCredit, false);
-  assert.equal(await (await chrome.extensionPage('options.html')).isChecked('#embedCredit'), false);
+  const options = await chrome.extensionPage('options.html');
+  await boxesFilled(options);
+  assert.equal(await options.isChecked('#embedCredit'), false);
 });
 
 check('with the site access, the credit is inside the JPEG and the PNG, and the picture is the same', async () => {
@@ -496,6 +507,7 @@ check('with the site access, the credit is inside the JPEG and the PNG, and the 
   try {
     putPages(b);
     const options = await b.extensionPage('options.html');
+    await boxesFilled(options);
     await options.check('#embedCredit');
     await options.click('#save');
     await until('it is saved', async () => (await options.textContent('#status')) === 'Saved.');
