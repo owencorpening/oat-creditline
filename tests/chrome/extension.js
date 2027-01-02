@@ -236,6 +236,179 @@ check('a page without an image says so at once, and saves nothing', async () => 
   assert.deepEqual(chrome.saved(), []);
 });
 
+// --- The image and its record always match ---
+
+const BLUE = 'https://unsplash.com/photos/blue-wave';
+const putWave = (file, b = chrome) => b.web.files.set(WAVE.replace('https://', ''), file);
+const rowsOf = b => b.storage(async () => IAL.rowsFrom(await chrome.storage.local.get(null)).map(({ file, missing }) => ({ file, missing })));
+const notes = b => b.storage(async () => Object.keys((await chrome.storage.local.get('saving')).saving || {}).length);
+async function click(b = chrome) {
+  const page = await b.visit(BLUE);
+  await b.toolbar(page);
+  return page;
+}
+
+check('an image that doesn\'t come, or isn\'t one: nothing is left and nothing is listed', async () => {
+  try {
+    for (const [file, why] of [
+      [{ ...images.wave, status: 404 }, 'the website didn’t give it'],
+      [{ type: HTML, body: '<p>Sign in</p>' }, 'what came isn’t an image'],
+      [{ type: 'image/jpeg', body: '' }, 'what came isn’t an image']
+    ]) {
+      const page = await chrome.visit(BLUE);
+      putWave(file);
+      await chrome.toolbar(page);
+      const words = await toast(page, why);
+      assert.doesNotMatch(words, /✓|Copy credit/);
+      assert.deepEqual(chrome.saved(), []);
+      assert.deepEqual(await rowsOf(chrome), []);
+      await page.close();
+      putWave(images.wave);
+    }
+  } finally {
+    putWave(images.wave);
+  }
+});
+
+check('something else has the folder\'s name: the message says so', async () => {
+  fs.writeFileSync(path.join(chrome.downloads, 'CreditLine'), 'mine');
+  await toast(await click(), 'something else may have the same name');
+  assert.deepEqual(chrome.saved(), ['CreditLine']);
+  assert.equal(chrome.read('CreditLine').toString(), 'mine');
+});
+
+check('the folder is renamed between two saves: a new pair, in a new folder', async () => {
+  const first = await save(BLUE);
+  await first.page.close();
+  fs.renameSync(path.join(chrome.downloads, 'CreditLine'), path.join(chrome.downloads, 'Mine'));
+  const { image, record } = await save(BLUE);
+  assert.deepEqual(chrome.saved(), [image, record, image.replace('CreditLine', 'Mine'), record.replace('CreditLine', 'Mine')]);
+  assert.equal((await rowsOf(chrome)).length, 1);
+});
+
+check('a WebP whose address says nothing of it: the message and the list have the name it got', async () => {
+  putWave({ type: 'image/webp', body: fs.readFileSync(path.join(ROOT, 'tests/fixtures/lossy.webp')) });
+  try {
+    const page = await click();
+    const words = await toast(page, 'Saved to Downloads/');
+    const [image, record] = chrome.saved().sort((a, b) => /json$/.test(a) - /json$/.test(b));
+    assert.ok(words.includes(`File: ${image.slice('CreditLine/'.length)}`), `${image} is in: ${words}`);
+    assert.equal(record, image.replace(/\.\w+$/, '.json'));
+    assert.equal((await rowsOf(chrome))[0].file, image.slice('CreditLine/'.length));
+  } finally {
+    putWave(images.wave);
+  }
+});
+
+check('the record can\'t be saved: the image is named, and the credits list saves the record later', async () => {
+  const first = await save(BLUE);
+  await first.page.close();
+  await chrome.storage(() => chrome.storage.local.clear());
+  fs.rmSync(path.join(chrome.downloads, 'CreditLine'), { recursive: true });
+  fs.mkdirSync(path.join(chrome.downloads, first.record), { recursive: true }); // a folder is in its way
+  const words = await toast(await click(), 'Only half saved');
+  assert.match(words, new RegExp(`Image without a record: .*${first.image}`));
+  assert.doesNotMatch(words, /✓|Copy credit/);
+  assert.deepEqual(chrome.saved(), [first.image]);
+
+  fs.rmdirSync(path.join(chrome.downloads, first.record));
+  const list = await chrome.extensionPage('credits.html');
+  await until('the list says so', async () => (await list.textContent('#list')).includes('No record'));
+  await list.click('button[data-act="json"]');
+  await until('the list no longer says so', async () => !(await list.textContent('#list')).includes('No record'));
+  assert.equal(json(chrome, first.record).creator, 'Ann Lee');
+});
+
+check('a download cancelled in Chrome: nothing is left, and the message says cancelled', async () => {
+  const page = await chrome.visit(BLUE);
+  putWave({ ...images.wave, body: images.wave.body.subarray(0, 500), stuck: true });
+  try {
+    await chrome.toolbar(page);
+    const id = await until('it is on its way', () => chrome.storage(async () => (await chrome.downloads.search({ state: 'in_progress' }))[0]?.id));
+    assert.equal(await page.locator('#ial-toast').count(), 0, 'nothing is said yet');
+    await chrome.storage(id => chrome.downloads.cancel(id), id);
+    assert.match(await toast(page, 'couldn’t save the image'), /\(cancelled\)/);
+    assert.deepEqual(chrome.saved(), []);
+    assert.deepEqual(await rowsOf(chrome), []);
+  } finally {
+    putWave(images.wave);
+  }
+});
+
+check('two quick clicks: one pair, one row', async () => {
+  const page = await chrome.visit(BLUE);
+  await chrome.toolbar(page);
+  await chrome.toolbar(page);
+  await toast(page, 'Saved to Downloads/');
+  await until('both are done', async () => (await notes(chrome)) === 0 && (await chrome.storage(async () => (await chrome.downloads.search({ state: 'complete', filenameRegex: 'blueWave.*json' })).length)) >= 2);
+  assert.equal(chrome.saved().length, 2);
+  assert.equal((await rowsOf(chrome)).length, 1);
+});
+
+check('the browser closes in the middle: the next start finishes the pair, or says it wasn\'t saved', async () => {
+  const b = await open();
+  try {
+    putPages(b);
+    const page = await b.visit(BLUE);
+    putWave({ ...images.wave, body: images.wave.body.subarray(0, 500), stuck: true }, b);
+    await b.toolbar(page);
+    await until('it is on its way', () => b.storage(async () => (await chrome.downloads.search({ state: 'in_progress' })).length));
+    await b.reopen();
+    await until('it is settled', async () => (await notes(b)) === 0);
+    const [row] = await rowsOf(b);
+    assert.equal(row.missing, 'image');
+    assert.deepEqual(b.saved(), [], 'no half file is left');
+    const list = await b.extensionPage('credits.html');
+    await until('the list says so', async () => (await list.textContent('#list')).includes('Not saved'));
+
+    // Now the image is there, and only its record was still to come.
+    putWave(images.wave, b);
+    const { image, record } = await save(BLUE, b);
+    await b.storage(async () => {
+      const [item] = await chrome.downloads.search({ filenameRegex: 'blueWave.*jpg', state: 'complete' });
+      const cap = { title: 'Blue wave', name: 'blueWave', photographer: 'Ann Lee', license: 'Unsplash License', url: 'https://unsplash.com/photos/blue-wave', imageSrc: item.url };
+      const files = IAL.filesFor(cap, 'CreditLine', await IAL.shortHash(item.url));
+      await chrome.storage.local.clear();
+      await chrome.storage.local.set({ saving: { [files.image]: { cap, article: '', folder: 'CreditLine', files, at: new Date().toISOString(), image: item.id } } });
+    });
+    fs.rmSync(path.join(b.downloads, record));
+    await b.reopen();
+    await until('the record is there', () => b.saved().includes(record));
+    await until('it is listed', async () => (await rowsOf(b)).length === 1 && (await notes(b)) === 0);
+    assert.deepEqual(b.saved(), [image, record]);
+    assert.equal(json(b, record).creator, 'Ann Lee');
+  } finally {
+    await b.close();
+  }
+});
+
+check('2,000 credits open and filter quickly', async () => {
+  await chrome.storage(async () => {
+    const put = {};
+    for (let i = 0; i < 2000; i++) {
+      put[`credit:Article ${i % 20}/${i}`] = { article: `Article ${i % 20}`, folder: `CreditLine/Article ${i % 20}`, file: `harborLight-${i}.jpg`, title: `Harbor light ${i}`,
+        creator: 'Ann Lee', creatorUrl: 'https://unsplash.com/@ann', license: i % 9 ? 'Unsplash License' : '', licenseUrl: 'https://unsplash.com/license',
+        sourceUrl: `https://unsplash.com/photos/${i}`, imageUrl: `https://images.unsplash.com/${i}`, savedAt: new Date(1.79e12 + i * 1e5).toISOString() };
+    }
+    await chrome.storage.local.set(put);
+  });
+  const list = await chrome.extensionPage('credits.html');
+  await until('all are listed', async () => (await list.locator('#list tbody tr').count()) === 2000);
+  // From the change to the next picture on the screen.
+  const timed = act => list.evaluate(async act => {
+    const start = performance.now();
+    if (act === 'open') await load();
+    else if (act === 'unknown') document.getElementById('unknown').click();
+    else { document.getElementById('show').value = act; document.getElementById('show').dispatchEvent(new Event('change')); }
+    await new Promise(done => requestAnimationFrame(() => setTimeout(done)));
+    return Math.round(performance.now() - start);
+  }, act);
+  const took = { open: await timed('open'), unknown: await timed('unknown'), all: await timed('unknown'), article: await timed('a:Article 3') };
+  console.log('2,000 credits, in ms:', JSON.stringify(took));
+  // Generous, for a busy computer.
+  for (const [what, ms] of Object.entries(took)) assert.ok(ms < 1500, `${what} took ${ms} ms`);
+});
+
 // The part after the menu, which Chrome draws itself. The toolbar click gives the access; the page is still empty then.
 async function grid(cards) {
   const page = await chrome.visit('https://unsplash.com/s/photos/boats');

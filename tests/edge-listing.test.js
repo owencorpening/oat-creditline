@@ -83,7 +83,7 @@ describe('the Edge package', () => {
   });
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  test('differs from the Chrome zip in four sentences, and leaves that zip byte for byte as it was', () => {
+  test('differs from the Chrome zip in three sentences, and leaves that zip byte for byte as it was', () => {
     sh('package-extension.sh');
     const before = hash(zip(''));
     sh('package-edge.sh');
@@ -98,7 +98,7 @@ describe('the Edge package', () => {
       const was = chrome.get(f).split('\n');
       return edge.get(f).split('\n').map((now, i) => [was[i], now]).filter(([a, b]) => a !== b);
     });
-    expect(lines).toHaveLength(4);
+    expect(lines).toHaveLength(3);
     lines.forEach(([was, now]) => expect(now).toBe(was.replace('Chrome', 'Microsoft Edge')));
   });
 

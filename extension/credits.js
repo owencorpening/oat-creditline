@@ -197,35 +197,71 @@ function copyCredit(r) {
 function saveJson(r) {
   var made = IAL.sidecarFromRow(r, chrome.runtime.getManifest().version);
   var url = URL.createObjectURL(new Blob([JSON.stringify(made.json, null, 2) + '\n'], { type: 'application/json' }));
-  return chrome.downloads.download({ url: url, filename: made.filename, conflictAction: 'overwrite', saveAs: false }).then(function () {
+  return chrome.downloads.download({ url: url, filename: made.filename, conflictAction: 'overwrite', saveAs: false }).then(IAL.downloadEnd).then(function (item) {
+    if (!item || item.state !== 'complete') throw new Error(item && item.error || 'it didn\u2019t finish');
+    return r.missing ? recordIsThere(r.key) : undefined;
+  }).then(function () {
     note('Saved to Downloads/' + made.filename + '. It replaces the one there. If you moved the image, move this file beside it.');
-  }, function (e) { note('The .json couldn\u2019t be saved (' + e.message + ').', true); }).then(function () {
+  }).catch(function (e) { note('The .json couldn\u2019t be saved (' + e.message + ').', true); }).then(function () {
     setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
   });
 }
+
+// The row isn't half saved any more.
+function recordIsThere(key) {
+  return IAL.withList(function () {
+    return chrome.storage.local.get(key).then(function (stored) {
+      if (!stored[key] || stored[key].missing !== 'record') return;
+      delete stored[key].missing;
+      var put = {};
+      put[key] = stored[key];
+      return chrome.storage.local.set(put);
+    });
+  }).then(load);
+}
+
+// What is wrong with a row, for its first cell: the words in the box, and what to do. Null when nothing is.
+function trouble(r) {
+  if (r.damaged) return ['Damaged entry', 'Part of it can\u2019t be read. Save the image again, or delete this.'];
+  if (r.missing === 'image') return ['Not saved', 'The save was stopped before the image was there. Save it again, or delete this.'];
+  if (r.missing === 'record') return ['No record', 'The image was saved without its .json. \u201cSave .json\u201d puts it beside the image.'];
+  return null;
+}
+
+// One of each for the whole list: toLocaleDateString makes a new one for every date.
+var DATE = new Intl.DateTimeFormat();
 
 function drawRow(r) {
   var tr = el('tr');
   var cell = function (child) { var td = el('td'); td.appendChild(child); tr.appendChild(td); };
   var file = el('th', r.file || '');
   file.scope = 'row';
+  var wrong = trouble(r);
+  if (wrong) {
+    if (r.file) file.appendChild(el('br'));
+    file.appendChild(el('span', '\u26a0 ' + wrong[0], 'unknown'));
+    file.appendChild(el('div', wrong[1], 'hint'));
+  }
   tr.appendChild(file);
   cell(document.createTextNode(r.title || ''));
   cell(r.creator ? linkTo(r.creator, r.creatorUrl, r, 'creator') : document.createTextNode('not found'));
   cell(r.license ? linkTo(r.license, r.licenseUrl, r, 'license') : el('span', '\u26a0 Unknown', 'unknown'));
   cell(linkTo(IAL.webLink(r.sourceUrl) ? new URL(r.sourceUrl).hostname.replace(/^www\./, '') : '', r.sourceUrl, r, 'source'));
-  var saved = el('div', r.savedAt ? new Date(r.savedAt).toLocaleDateString() : '');
+  var saved = el('div', r.savedAt ? DATE.format(new Date(r.savedAt)) : '');
   if (r.editedAt) {
-    var edited = el('div', 'Edited ' + new Date(r.editedAt).toLocaleDateString(), 'edited');
+    var edited = el('div', 'Edited ' + DATE.format(new Date(r.editedAt)), 'edited');
     edited.title = new Date(r.editedAt).toLocaleString();
     saved.appendChild(edited);
   }
   cell(saved);
   // The names start with the words on the buttons, for people who speak them.
   var name = r.file || 'this row', acts = el('div', '', 'acts');
-  acts.appendChild(button(r, 'edit', 'Edit', 'Edit the credit of ' + name, function () { openEdit(r); }));
-  acts.appendChild(button(r, 'copy', 'Copy credit', 'Copy credit of ' + name + (r.license ? '' : ' (license unknown)'), function () { copyCredit(r); }));
-  if (r.editedAt && r.file) acts.appendChild(button(r, 'json', 'Save corrected .json', 'Save corrected .json for ' + name, function () { saveJson(r); }));
+  if (!r.damaged && r.missing !== 'image') {
+    acts.appendChild(button(r, 'edit', 'Edit', 'Edit the credit of ' + name, function () { openEdit(r); }));
+    acts.appendChild(button(r, 'copy', 'Copy credit', 'Copy credit of ' + name + (r.license ? '' : ' (license unknown)'), function () { copyCredit(r); }));
+    var json = r.editedAt ? 'Save corrected .json' : 'Save .json';
+    if (r.editedAt || r.missing) acts.appendChild(button(r, 'json', json, json + ' for ' + name, function () { saveJson(r); }));
+  }
   acts.appendChild(button(r, 'delete', 'Delete', 'Delete ' + name + ' from the list', function () { remove([r.key]); }));
   cell(acts);
   return tr;
@@ -307,6 +343,7 @@ function drawList() {
       body.appendChild(tr);
     });
     var scroll = el('div', '', 'scroll');
+    scroll.style.containIntrinsicSize = 'auto ' + (40 + 60 * g.rows.length) + 'px'; // about its height, for the scroll bar
     scroll.appendChild(table);
     list.appendChild(scroll);
   });
@@ -361,8 +398,11 @@ function saveFile(text, type, name) {
   setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
 }
 
+// An image that was never saved has no place in an export.
+function exportedRows() { return shownRows().filter(function (r) { return r.missing !== 'image'; }); }
+
 $('export').addEventListener('click', function () {
-  saveFile(IAL.toCsv(shownRows()), 'text/csv;charset=utf-8', exportName('.csv'));
+  saveFile(IAL.toCsv(exportedRows()), 'text/csv;charset=utf-8', exportName('.csv'));
 });
 
 // --- The signed list ---
@@ -370,7 +410,7 @@ $('export').addEventListener('click', function () {
 function images(n) { return n + (n === 1 ? ' image' : ' images'); }
 
 $('export-signed').addEventListener('click', function () {
-  var out = IAL.exportRows(shownRows()), name = exportName(' signed.json');
+  var out = IAL.exportRows(exportedRows()), name = exportName(' signed.json');
   note('Signing\u2026');
   return SIGNED.browserKeys().then(function (keys) {
     return Promise.all([SIGNED.signList(out, keys), SIGNED.keyFingerprint(keys), chrome.storage.local.get({ signedWith: '' })]);
@@ -419,8 +459,10 @@ $('clear').addEventListener('click', function () {
   remove(gone.map(function (r) { return r.key; }));
 });
 
-// Captures made while this page is open.
-chrome.storage.onChanged.addListener(function () { load(); });
+// Captures made while this page is open. A save also notes how far it is, which changes no row.
+chrome.storage.onChanged.addListener(function (changes) {
+  if (Object.keys(changes).some(function (k) { return k !== 'saving'; })) load();
+});
 
 load().then(function (stored) {
   $('article').value = IAL.articleFolder(stored.article) || '';

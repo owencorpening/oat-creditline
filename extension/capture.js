@@ -565,15 +565,63 @@
     return resolve(String(url || ''));
   }
 
+  // A stored row as the credits page can use it: every value is text. damaged when
+  // something isn't, or when what every row has is missing. The article is in the key too.
+  var ROW_FIELDS = EDITABLE.concat('article', 'folder', 'file', 'imageUrl', 'savedAt', 'editedAt', 'missing');
+  function readRow(key, value) {
+    var row = { key: key }, sound = !!value && typeof value === 'object' && !Array.isArray(value);
+    ROW_FIELDS.forEach(function (f) {
+      var v = sound ? value[f] : undefined;
+      if (v === undefined) return;
+      if (typeof v !== 'string') row.damaged = true;
+      else if (/edAt$/.test(f) && isNaN(new Date(v))) row.damaged = true;
+      else row[f] = v;
+    });
+    if (!sound || !row.file || !row.savedAt) row.damaged = true;
+    if (row.damaged) row.article = key.slice(ROW_PREFIX.length, Math.max(ROW_PREFIX.length, key.lastIndexOf('/')));
+    return row;
+  }
+  // The same without its key, or null when it is damaged or not there.
+  function soundRow(key, value) {
+    var row = readRow(key, value);
+    delete row.key;
+    return row.damaged ? null : row;
+  }
+
   // The rows in everything chrome.storage.local holds, newest first, each with its key.
   function rowsFrom(stored) {
-    return Object.keys(stored || {}).filter(function (k) {
-      return k.indexOf(ROW_PREFIX) === 0 && stored[k] && typeof stored[k] === 'object';
-    }).map(function (k) {
-      var row = { key: k };
-      Object.keys(stored[k]).forEach(function (f) { row[f] = stored[k][f]; });
-      return row;
-    }).sort(function (a, b) { return String(b.savedAt).localeCompare(String(a.savedAt)); });
+    return Object.keys(stored || {}).filter(function (k) { return k.indexOf(ROW_PREFIX) === 0; })
+      .map(function (k) { return readRow(k, stored[k]); })
+      .sort(function (a, b) { return a.savedAt === b.savedAt ? 0 : (a.savedAt || '') < (b.savedAt || '') ? 1 : -1; });
+  }
+
+  // A download once it has ended, or as it is after longest ms; undefined when Chrome
+  // no longer knows it. Asking every 20 seconds also keeps Chrome from stopping the
+  // worker, which it does after 30 quiet ones.
+  function downloadEnd(id, longest) {
+    return new Promise(function (resolve) {
+      var said = '';
+      var again = setInterval(look, 20000);
+      var timer = longest ? setTimeout(function () { look(true); }, longest) : 0;
+      function look(now) {
+        return chrome.downloads.search({ id: id }).then(function (items) { return items[0]; }, function () { return undefined; }).then(function (item) {
+          // Some people have their list of downloads emptied at once.
+          if (!item && said) item = { id: id, state: said };
+          if (item && item.state === 'in_progress' && now !== true) return;
+          clearInterval(again);
+          clearTimeout(timer);
+          chrome.downloads.onChanged.removeListener(changed);
+          resolve(item);
+        });
+      }
+      function changed(delta) {
+        if (delta.id !== id || !delta.state || delta.state.current === 'in_progress') return;
+        said = delta.state.current;
+        look();
+      }
+      chrome.downloads.onChanged.addListener(changed);
+      look(); // it may have ended already
+    });
   }
 
   // The rows by article: [{ article, rows }], articles by name, "no article" last.
@@ -659,6 +707,8 @@
     sidecarFromRow: sidecarFromRow,
     withList: withList,
     rowsFrom: rowsFrom,
+    soundRow: soundRow,
+    downloadEnd: downloadEnd,
     byArticle: byArticle,
     csvCell: csvCell,
     exportRows: exportRows,

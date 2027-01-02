@@ -27,7 +27,8 @@
   button.small { padding:3px 9px; font-size:13px; font-weight:400; }
   button:disabled { opacity:.45; cursor:default; }
   #status.bad { color:var(--bad); }
-  .scroll { overflow-x:auto; }
+  /* Articles that aren't on the screen are laid out when they come near it. With 2,000 images that is most of the wait. */
+  .scroll { overflow-x:auto; content-visibility:auto; }
   table { width:100%; border-collapse:collapse; font-size:14px; }
   th, td { text-align:left; vertical-align:top; padding:8px 10px 8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; min-width:80px; }
   tbody th { font-weight:400; }

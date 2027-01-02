@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the zip for addons.mozilla.org: the Chrome package, made by
 # scripts/package-extension.sh, with only what Firefox needs changed: the
-# manifest, one more script, and four sentences that say "Chrome".
+# manifest, one more script, and three sentences that say "Chrome".
 # docs/firefox-port.md says why.
 set -eu
 cd "$(dirname "$0")/.."
@@ -35,7 +35,6 @@ node -e '
   };
   say("background.js", [
     ["Chrome couldn\\u2019t save the image (\x27 +", "Firefox couldn\\u2019t save the image (\x27 +"],
-    ["Chrome couldn\\u2019t save the image (cancelled)", "Firefox couldn\\u2019t save the image (cancelled)"],
   ]);
   say("options.html", [
     ["Chrome can only save inside Downloads", "Firefox can only save inside Downloads"],

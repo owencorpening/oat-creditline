@@ -37,14 +37,15 @@ const CHROMIUM_ITSELF = /^[^/]*\.(google|googleapis|gvt1|gstatic)\.com\//;
 async function serve(root) {
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=test',
     '-keyout', path.join(root, 'key.pem'), '-out', path.join(root, 'cert.pem')], { stdio: 'ignore' });
-  const files = new Map();   // address without https:// -> { type, body, status }
+  const files = new Map();   // address without https:// -> { type, body, status, stuck (the rest never comes) }
   const strays = new Set();
   const answer = scheme => (req, res) => {
     const address = req.headers.host + req.url;
     const file = scheme === 'https' && files.get(address);
     if (!file && !CHROMIUM_ITSELF.test(address) && !address.endsWith('/favicon.ico')) strays.add(`${scheme}://${address}`);
     res.writeHead(file ? file.status || 200 : 404, { 'content-type': file ? file.type : 'text/plain' });
-    res.end(file ? file.body : '');
+    if (file && file.stuck) res.write(file.body);
+    else res.end(file ? file.body : '');
   };
   const secure = https.createServer({ key: fs.readFileSync(path.join(root, 'key.pem')), cert: fs.readFileSync(path.join(root, 'cert.pem')) }, answer('https'));
   const open = http.createServer(answer('http'));
@@ -80,7 +81,7 @@ function unpackZip(root) {
 async function open({ siteAccess = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'creditline-'));
   const downloads = path.join(root, 'downloads'), profile = path.join(root, 'profile');
-  let ctx, web;
+  let ctx, web, cdp, id;
   const close = async () => {
     process.off('exit', tidy);
     if (ctx) await ctx.close().catch(() => {});
@@ -102,29 +103,32 @@ async function open({ siteAccess = false } = {}) {
     fs.mkdirSync(path.join(profile, 'Default'), { recursive: true });
     fs.writeFileSync(path.join(profile, 'Default', 'Preferences'),
       JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false, directory_upgrade: true } }));
-    ctx = await chromium.launchPersistentContext(profile, {
-      // The full Chromium: the smaller headless one has no extensions. Never with a window, whose copied text
-      // would replace what is on your own clipboard.
-      handleSIGINT: false, handleSIGTERM: false, // see below
-      channel: 'chromium', headless: true, ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 },
-      ignoreDefaultArgs: ['--disable-extensions'],
-      args: ['--enable-unsafe-extension-debugging', '--ignore-certificate-errors', `--host-resolver-rules=MAP * 127.0.0.1:${web.port}`]
-    });
-    // Pages and the worker, whatever the address.
-    ctx.on('request', request => {
-      const address = request.url();
-      if (/^(https?|wss?):/.test(address) && !address.endsWith('/favicon.ico') && !web.files.has(address.replace('https://', ''))) web.strays.add(address);
-    });
-    const cdp = await ctx.browser().newBrowserCDPSession();
-    // Playwright gives downloads made-up names in a folder of its own. Back to Chrome's way.
-    await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
-    const { id } = await cdp.send('Extensions.loadUnpacked', { path: dir });
+    const launch = async () => {
+      ctx = await chromium.launchPersistentContext(profile, {
+        // The full Chromium: the smaller headless one has no extensions. Never with a window, whose copied text
+        // would replace what is on your own clipboard.
+        handleSIGINT: false, handleSIGTERM: false, // see below
+        channel: 'chromium', headless: true, ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 },
+        ignoreDefaultArgs: ['--disable-extensions'],
+        args: ['--enable-unsafe-extension-debugging', '--ignore-certificate-errors', `--host-resolver-rules=MAP * 127.0.0.1:${web.port}`]
+      });
+      // Pages and the worker, whatever the address.
+      ctx.on('request', request => {
+        const address = request.url();
+        if (/^(https?|wss?):/.test(address) && !address.endsWith('/favicon.ico') && !web.files.has(address.replace('https://', ''))) web.strays.add(address);
+      });
+      cdp = await ctx.browser().newBrowserCDPSession();
+      // Playwright gives downloads made-up names in a folder of its own. Back to Chrome's way.
+      await cdp.send('Browser.setDownloadBehavior', { behavior: 'default' });
+      ({ id } = await cdp.send('Extensions.loadUnpacked', { path: dir }));
+      // Everything below needs it, so without it there is no point in going on.
+      await until('the extension\'s worker has started', async () => {
+        const [w] = ctx.serviceWorkers();
+        return w && w.evaluate(() => typeof capture === 'function' && typeof IAL === 'object' && typeof IALEmbed === 'object');
+      }, 10000);
+    };
+    await launch();
     const worker = async () => ctx.serviceWorkers()[0] || ctx.waitForEvent('serviceworker');
-    // Everything below needs it, so without it there is no point in going on.
-    await until('the extension\'s worker has started', async () => {
-      const [w] = ctx.serviceWorkers();
-      return w && w.evaluate(() => typeof capture === 'function' && typeof IAL === 'object' && typeof IALEmbed === 'object');
-    }, 10000);
 
     // A click on the toolbar button, with the access to the page that a real one gives.
     async function toolbar(page) {
@@ -149,7 +153,10 @@ async function open({ siteAccess = false } = {}) {
       .map(f => path.relative(downloads, path.join(f.parentPath, f.name)).split(path.sep).join('/')).sort();
 
     return {
-      ctx, id, web, root, downloads, close, toolbar, menu, saved, version: ctx.browser().version(),
+      get ctx() { return ctx; }, id, web, root, downloads, close,
+      // Closes the browser and opens it again, with the same profile.
+      reopen: () => ctx.close().then(launch),
+      toolbar, menu, saved, version: ctx.browser().version(),
       storage: (fn, arg) => worker().then(w => w.evaluate(fn, arg)),
       read: name => fs.readFileSync(path.join(downloads, name)),
       // A download that has arrived whole: Chrome renames it at the end.
