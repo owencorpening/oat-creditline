@@ -103,10 +103,13 @@ describe('capture', () => {
   // page: what scrapePage finds; answer: what the review dialog resolves to (null = cancel).
   // failImage: chrome.downloads refuses the image.
   const UNSPLASH_PAGE = { title: 'Blue wave', url: 'https://unsplash.com/photos/x', photographer: 'Ann', creatorUrl: 'https://unsplash.com/@ann', imageSrc: IMG };
+  // also: more images clicked at the same moment; again: the same one twice.
+  // record: how the record's download ends. left: a download from before this worker started.
+  // hold: the download at which the browser closes. embed: instead of embedCredit.
   // refusals: what Chrome says, in turn, instead of letting the page be read.
   // failUrl: Chrome refuses that one address. items: what chrome.downloads.search
   // says about an address once it has been fetched.
-  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG, failUrl = '', items = {}, failList = false, sites = false, body, refusals = [] } = {}) {
+  function run(stored = {}, { page = UNSPLASH_PAGE, answer, failImage = false, clicked = IMG, failUrl = '', items = {}, failList = false, also = [], again = false, hold, embed, record = {}, left, sites = false, body, refusals = [] } = {}) {
     const downloads = [];
     const sidecars = [];
     const removed = [];
@@ -116,9 +119,9 @@ describe('capture', () => {
     let credit = null;
     let reviewed = null;
     let fetched = 0;
-    let finished = false; // every save ends by setting the button's title
+    let finished = 0; // every save ends by setting the button's title
     const sandbox = {
-      setTimeout, clearTimeout, URL,
+      setTimeout, clearTimeout, setInterval, clearInterval, URL,
       btoa, unescape, encodeURIComponent, Promise, console, TextEncoder, Uint8Array, Array,
       crypto: require('crypto').webcrypto,
       AbortController, Response,
@@ -127,9 +130,9 @@ describe('capture', () => {
         runtime: { onInstalled: { addListener() {} }, onStartup: { addListener() {} }, getManifest: () => ({ version: '2.0.0' }) },
         permissions: { onRemoved: { addListener(fn) { stored.onRemoved = fn; } }, contains: () => Promise.resolve(sites) },
         contextMenus: { onClicked: { addListener() {} }, create() {} },
-        action: { onClicked: { addListener() {} }, setBadgeBackgroundColor() {}, setBadgeText() {}, setTitle() { finished = true; } },
+        action: { onClicked: { addListener() {} }, setBadgeBackgroundColor() {}, setBadgeText() {}, setTitle() { finished++; } },
         storage: { local: { 
-          get: defaults => Promise.resolve({ ...defaults, ...stored }),
+          get: defaults => Promise.resolve({ ...defaults, ...structuredClone(Object.fromEntries(Object.entries(stored).filter(([, v]) => typeof v !== 'function'))) }),
           set: o => (failList ? Promise.reject(new Error('QUOTA_BYTES')) : Promise.resolve(Object.assign(stored, o))),
         } },
         scripting: { executeScript: o => {
@@ -142,11 +145,13 @@ describe('capture', () => {
           if (failImage && !o.url.startsWith('data:')) return Promise.reject(new Error('Invalid URL'));
           if (o.url === failUrl) return Promise.reject(new Error('SERVER_FORBIDDEN'));
           downloads.push(o);
+          if (hold && hold(o)) return new Promise(() => {}); // the browser closes here
           if (o.filename.endsWith('.json')) sidecars.push(JSON.parse(Buffer.from(o.url.split(',')[1], 'base64').toString('utf8')));
           return Promise.resolve(ids.push(o.url));
         },
         onChanged: { addListener() {}, removeListener() {} },
-        search: ({ id }) => Promise.resolve([{ id, state: 'complete', mime: 'image/jpeg', fileSize: 9, ...items[ids[id - 1]] }]),
+        search: ({ id }) => Promise.resolve(ids[id - 1] === undefined ? (left ? [{ id, ...left }] : [])
+          : [{ id, state: 'complete', mime: 'image/jpeg', fileSize: 9, ...(ids[id - 1].startsWith('data:application/json') ? record : items[ids[id - 1]]) }]),
         removeFile: id => { removed.push(ids[id - 1]); return Promise.resolve(); },
         cancel: id => { removed.push(ids[id - 1]); return Promise.resolve(); },
         erase: () => Promise.resolve([]) },
@@ -156,9 +161,11 @@ describe('capture', () => {
     sandbox.importScripts = (...files) => files.forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'extension', f), 'utf8'), sandbox));
     vm.createContext(sandbox);
     vm.runInContext(bgSrc, sandbox);
-    sandbox.capture({ id: 1, title: 'Blue wave', url: 'https://unsplash.com/photos/x' }, clicked);
+    if (embed) sandbox.IALEmbed.embedCredit = embed;
+    const clicks = clicked === null ? [] : [clicked, ...also, ...(again ? [clicked] : [])];
+    clicks.forEach(src => sandbox.capture({ id: 1, title: 'Blue wave', url: 'https://unsplash.com/photos/x' }, src));
     const done = async () => {
-      for (let i = 0; i < 400 && !finished; i++) await new Promise(r => setTimeout(r, 10));
+      for (let i = 0; i < (hold ? 10 : 400) && (finished < clicks.length || (!clicks.length && Object.keys(stored.saving).length)); i++) await new Promise(r => setTimeout(r, 10));
       await new Promise(r => setTimeout(r, 10));
     };
     return done().then(() => ({
@@ -323,7 +330,7 @@ describe('capture', () => {
   test('two saves at the same moment both get their row', async () => {
     const stored = {};
     const other = 'https://images.unsplash.com/photo-9';
-    await Promise.all([run(stored), run(stored, { clicked: other })]);
+    await run(stored, { also: [other] });
     expect(IAL.rowsFrom(stored).map(r => r.imageUrl).sort()).toEqual([IMG, other].sort());
   });
 
@@ -385,6 +392,125 @@ describe('capture', () => {
       expect(toastOk).toBe(false);
       expect(toast[0]).toMatch(/^✗ Chrome couldn’t save the image \(Invalid URL\)/);
     }));
+
+  describe('the image and its record always match', () => {
+    const file = `CreditLine/blueWave-${HASH}.jpg`, record = file.replace('.jpg', '.json');
+    const words = r => r.toast.join('\n');
+
+    test.each([
+      ['breaks off', { state: 'interrupted', error: 'NETWORK_DISCONNECTED' }, /the connection was lost/],
+      ['isn\'t given by the website', { state: 'interrupted', error: 'SERVER_BAD_CONTENT' }, /the website didn’t give it/],
+      ['finds the disk full', { state: 'interrupted', error: 'FILE_NO_SPACE' }, /the disk is full/],
+      ['is a web page', { mime: 'text/html' }, /what came isn’t an image/],
+      ['is empty', { fileSize: 0 }, /what came isn’t an image/],
+    ])('an image that %s: no record, no row, nothing left, and the toast says so', async (_, item, why) => {
+      const stored = {}, r = await run(stored, { items: { [IMG]: item } });
+      expect(r.files).toEqual([file]);
+      expect(r.removed).toEqual([IMG]);
+      expect(r.toastOk).toBe(false);
+      expect(r.credit).toBeNull();
+      expect(words(r)).toMatch(/^✗ Chrome couldn’t save the image/);
+      expect(words(r)).toMatch(why);
+      expect(r.rows).toEqual([]);
+      expect(stored.saving).toEqual({});
+    });
+
+    test('an image whose download is cancelled: the same, and nothing else is tried', async () => {
+      const r = await run({}, { items: { [IMG]: { state: 'interrupted', error: 'USER_CANCELED' } } });
+      expect(r.files).toEqual([file]);
+      expect(r.toast[0]).toBe('✗ Chrome couldn’t save the image (cancelled).');
+      expect(r.rows).toEqual([]);
+    });
+
+    test.each([['FILE_NO_SPACE', 'the disk is full'], ['USER_CANCELED', 'cancelled']])('a record that fails (%s): not "saved", the image is named, and the row says what is missing', async (error, why) => {
+      const r = await run({}, { record: { state: 'interrupted', error } });
+      expect(r.toastOk).toBe(false);
+      expect(r.credit).toBeNull();
+      expect(r.toast).toEqual([`✗ Only half saved: the image is there, but its record isn’t (${why}).`, `Image without a record: Downloads/${file}`,
+        'The credits list shows it, with a button that saves the record.']);
+      expect(r.rows).toMatchObject([{ file: `blueWave-${HASH}.jpg`, missing: 'record' }]);
+      const again = await run({ [r.rows[0].key]: { ...r.rows[0], key: undefined } });
+      expect(again.toastOk).toBe(true);
+      expect(again.rows[0]).not.toHaveProperty('missing');
+    });
+
+    test('a record that fails when the list can\'t be written either: the toast says what to do', async () => {
+      const r = await run({}, { record: { state: 'interrupted', error: 'FILE_NO_SPACE' }, failList: true });
+      expect(r.toastOk).toBe(false);
+      expect(r.toast[2]).toBe('Save the image again, or delete that file.');
+    });
+
+    test('files that went elsewhere, or got another ending, are named as they are', async () => {
+      const webp = await run({}, { items: { [IMG]: { filename: `C:\\Users\\a\\Downloads\\CreditLine\\blueWave-${HASH}.webp` } } });
+      expect(webp.toast.slice(0, 2)).toEqual(['✓ Saved to Downloads/CreditLine', `File: blueWave-${HASH}.webp`]);
+      expect(webp.rows[0].file).toBe(`blueWave-${HASH}.webp`);
+      const moved = await run({}, { items: { [IMG]: { filename: '/home/a/Desktop/x.jpg' } } });
+      expect(moved.toast[0]).toBe('✓ Saved, but in another place: /home/a/Desktop/x.jpg');
+    });
+
+    test('the same image clicked twice: one after the other, and one row', async () => {
+      const stored = {}, r = await run(stored, { again: true });
+      expect(r.files).toEqual([file, record, file, record]);
+      expect(r.rows).toHaveLength(1);
+      expect(stored.saving).toEqual({});
+    });
+
+    test('a folder that isn\'t allowed in Chrome\'s eyes is said', async () => {
+      const r = await run({}, { failUrl: IMG });
+      expect(r.toast[0]).toBe('✗ Chrome couldn’t save the image (SERVER_FORBIDDEN).');
+      expect(r.files).toEqual([]);
+    });
+
+    test('writing the credit in breaks: the file is saved as it was', async () => {
+      const body = fs.readFileSync(path.join(__dirname, 'fixtures', 'plain.jpg'));
+      for (const options of [{ embed: () => { throw new Error('bug'); } }, { embed: (bytes) => ({ bytes, type: 'image/jpeg' }), items: { [`data:image/jpeg;base64,${body.toString('base64')}`]: { state: 'interrupted', error: 'FILE_FAILED' } } }]) {
+        const r = await run({ embedCredit: true }, { sites: true, body, ...options });
+        expect(r.toastOk).toBe(true);
+        expect(r.toast.at(-1)).toMatch(/^The credit wasn’t written into the file: /);
+        expect(r.downloads.at(-2).url).toBe(IMG);
+      }
+    });
+
+    describe('the browser closes in the middle', () => {
+      const closed = async (hold, stored = {}) => { await run(stored, { hold }); expect(Object.keys(stored.saving)).toEqual([file]); return stored; };
+      const next = (stored, left) => run(stored, { clicked: null, left });
+
+      test('with the image there, the record is saved at the next start', async () => {
+        const stored = await closed(o => o.filename === record);
+        const r = await next(stored, { state: 'complete', mime: 'image/jpeg', fileSize: 9 });
+        expect(r.files).toEqual([record]);
+        expect(r.sidecars[0]).toMatchObject({ creator: 'Ann', imageUrl: IMG });
+        expect(r.rows).toMatchObject([{ file: `blueWave-${HASH}.jpg` }]);
+        expect(r.rows[0]).not.toHaveProperty('missing');
+        expect(stored.saving).toEqual({});
+      });
+
+      test.each([['broke off', { state: 'interrupted', error: 'USER_SHUTDOWN' }], ['is gone', { state: 'complete', exists: false }], ['isn\'t known any more', undefined]])(
+        'with an image that %s, the list says it wasn\'t saved', async (_, left) => {
+          const stored = await closed(o => o.filename === record);
+          const r = await next(stored, left);
+          expect(r.files).toEqual([]);
+          expect(r.rows).toMatchObject([{ missing: 'image', title: 'Blue wave' }]);
+          expect(stored.saving).toEqual({});
+        });
+
+      test('before Chrome even answered: the same; but an image that was already saved keeps its row', async () => {
+        expect((await next(await closed(o => o.filename === file))).rows).toMatchObject([{ missing: 'image' }]);
+        const stored = {};
+        const { rows } = await run(stored);
+        await closed(o => o.filename === file, stored);
+        expect((await next(stored)).rows).toEqual(rows);
+      });
+
+      test('a damaged note is dropped, and saving works', async () => {
+        for (const saving of ['x', [1], { a: null }, { a: { files: {} } }]) {
+          const stored = { saving };
+          expect((await run(stored)).toastOk).toBe(true);
+          expect(stored.saving).toEqual({});
+        }
+      });
+    });
+  });
 
   describe('the Copy credit button', () => {
     test('rich text unless another format was chosen', () =>

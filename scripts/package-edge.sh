@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the zip for Edge Add-ons: the Chrome package, made by
-# scripts/package-extension.sh, with four sentences that say "Chrome" saying
+# scripts/package-extension.sh, with three sentences that say "Chrome" saying
 # "Microsoft Edge". Microsoft's policy 1.1.2 doesn't let an extension name other
 # browsers. Nothing else differs. docs/store/edge/checklist.md has the rest.
 #
@@ -24,7 +24,7 @@ node -e '
     }
     fs.writeFileSync(full, text);
   };
-  say("background.js", ["Chrome couldn\\u2019t save the image (\x27 +", "Chrome couldn\\u2019t save the image (cancelled)"]);
+  say("background.js", ["Chrome couldn\\u2019t save the image (\x27 +"]);
   say("options.html", ["Chrome can only save inside Downloads", "Chrome asks to let CreditLine"]);' "$work"
 sh "$work/scripts/package-extension.sh" > /dev/null
 mkdir -p dist

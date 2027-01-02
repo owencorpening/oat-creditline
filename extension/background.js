@@ -588,9 +588,9 @@ function creditButton(cap, format) {
   return credit;
 }
 
-// The toast's lines for a saved capture.
-function savedLines(folder, files, cap) {
-  var lines = ['\u2713 Saved to Downloads/' + folder, 'File: ' + files.image.slice(folder.length + 1),
+// The toast's lines for a saved capture. places: where the two files went, when that isn't the folder.
+function savedLines(folder, files, cap, places) {
+  var lines = [places.length ? '\u2713 Saved, but in another place: ' + places.join(' and ') : '\u2713 Saved to Downloads/' + folder, 'File: ' + files.image.slice(folder.length + 1),
     'Photographer: ' + (cap.photographer === 'UNKNOWN' ? 'not found on the page' : cap.photographer)];
   if (IAL.isUnknown(cap)) lines.push('License unknown: Draftsman will ask you before using it');
   else lines.push('License: ' + cap.license);
@@ -636,7 +636,7 @@ function capture(tab, clickedSrc) {
         var format = settings.creditFormat;
         return canEmbed(settings.embedCredit).then(function (embed) {
           var how = function (capture, getImage) { return embed ? embedding(capture, getImage) : { get: getImage, lines: [] }; };
-          if (cap.shownSrc || embed) chrome.action.setBadgeText({ text: '\u2026', tabId: tab.id }); // a large file can take a while
+          chrome.action.setBadgeText({ text: '\u2026', tabId: tab.id }); // the files can take a while
           if (!cap.shownSrc) return save(tab.id, cap, article, folder, format, how(cap, saveImage), []);
           return save(tab.id, cap, article, folder, format, how(cap, saveLargerImage), []).then(function (saved) {
             var shown = IAL.shownCopy(cap);
@@ -650,26 +650,97 @@ function capture(tab, clickedSrc) {
   });
 }
 
-// Saves one capture and shows the result. Resolves to false, with nothing
-// shown, only when saveLargerImage couldn't get the file.
+// Saves one capture and shows the result, once both files have arrived or failed.
+// Resolves to false, with nothing shown, only when saveLargerImage couldn't get the file.
 // how: { get (saveImage, saveLargerImage or embedding's), lines (for the toast, filled in by get) }.
 function save(tabId, cap, article, folder, format, how, extraLines) {
   return IAL.shortHash(cap.imageSrc).then(function (hash) {
     var files = IAL.filesFor(cap, folder, hash);
-    return saveFiles(cap, files, how.get).then(function (err) {
-      if (err === null) return false;
-      if (err) {
-        notify(tabId, ['\u2717 ' + err], false);
-        return true;
-      }
-      return addToList(cap, article, folder, files).then(function (listed) {
-        var lines = savedLines(folder, files, cap).concat(extraLines, how.lines,
-          cap.editedAt ? ['Your edit in the credits list was kept'] : [], listed ? [] : ['It couldn\u2019t be added to your credits list']);
-        notify(tabId, lines, true, creditButton(cap, format));
-        return true;
-      });
+    return inTurn(files.image, function () {
+      var job = { cap: cap, article: article, folder: folder, files: files, at: new Date().toISOString() };
+      return noteJob(job).then(function () {
+        return how.get(cap.imageSrc, files.image, function (id) { job.image = id; return noteJob(job); });
+      }).then(function (got) {
+        if (got.useShown) return false;
+        if (got.why) {
+          notify(tabId, ['\u2717 Chrome couldn\u2019t save the image (' + got.why + ').', 'Nothing was saved this time.'], false);
+          return true;
+        }
+        return afterImage(job, got).then(function (done) {
+          if (done.why) {
+            notify(tabId, ['\u2717 Only half saved: the image is there, but its record isn\u2019t (' + done.why + ').', 'Image without a record: ' + done.imageAt,
+              done.listed ? 'The credits list shows it, with a button that saves the record.' : 'Save the image again, or delete that file.'], false);
+            return true;
+          }
+          var lines = savedLines(folder, done.files, cap, done.places).concat(extraLines, how.lines,
+            cap.editedAt ? ['Your edit in the credits list was kept'] : [], done.listed ? [] : ['It couldn\u2019t be added to your credits list']);
+          notify(tabId, lines, true, creditButton(cap, format));
+          return true;
+        });
+      }).then(function (shown) { return forgetJob(job).then(function () { return shown; }); },
+        function (e) { return forgetJob(job).then(function () { throw e; }); });
     });
   });
+}
+
+// The image has arrived: its record comes beside it, then the row in the list.
+// Resolves to { why ('' when the record was saved), files, imageAt, places, listed }.
+function afterImage(job, got) {
+  return saveRecord(job).then(function (record) {
+    // Chrome changes an ending that doesn't suit the file: a WebP asked for as .jpg becomes .webp.
+    var file = got.file.slice(got.file.lastIndexOf('/') + 1) || job.files.image.slice(job.folder.length + 1);
+    var files = { image: job.folder + '/' + file, sidecar: job.files.sidecar };
+    // Another folder: the browser was told to ask where to save, or another extension decided.
+    var places = [got.file, record.file || ''].filter(function (path) {
+      return path && !path.slice(0, path.lastIndexOf('/')).endsWith('/' + job.folder);
+    });
+    return addToList(job.cap, job.article, job.folder, files, job.at, record.why ? 'record' : '').then(function (listed) {
+      return { why: record.why || '', files: files, imageAt: places[0] || 'Downloads/' + files.image, places: places, listed: listed };
+    });
+  });
+}
+
+// --- Saves that were stopped halfway ---
+
+// Each save is noted in storage until it is over. The browser can close in the
+// middle, and Chrome can stop this worker. Only this worker writes the notes, and
+// there is one worker, so what is there when it starts was left by a stopped one.
+var jobs = {};
+var leftOver = chrome.storage.local.get('saving').then(function (stored) {
+  var found = stored.saving;
+  if (found && typeof found === 'object' && !Array.isArray(found)) jobs = found;
+  return Object.keys(jobs);
+}).catch(function () { return []; });
+leftOver.then(function (names) {
+  names.forEach(function (name) {
+    inTurn(name, function () { return finishJob(jobs[name]); }).catch(function () { /* damaged: nothing to go by */ })
+      .then(function () { delete jobs[name]; return writeJobs(); });
+  });
+});
+
+function writeJobs() { return chrome.storage.local.set({ saving: jobs }).catch(function () { /* no room: the save goes on without a note */ }); }
+function noteJob(job) { return leftOver.then(function () { jobs[job.files.image] = job; return writeJobs(); }); }
+function forgetJob(job) { delete jobs[job.files.image]; return writeJobs(); }
+
+// Goes on with a save that was stopped. With the image there, its record is saved
+// and both are listed. Without it, what arrived is removed and the list says so,
+// unless it already has this image from an earlier save: that one is untouched.
+function finishJob(job) {
+  return (job.image === undefined ? Promise.resolve() : IAL.downloadEnd(job.image)).then(function (item) {
+    if (item && item.exists === false) item = undefined;
+    return item ? arrived(item, isPicture) : { why: 'stopped' };
+  }).then(function (got) {
+    return got.why ? addToList(job.cap, job.article, job.folder, job.files, job.at, 'image') : afterImage(job, got);
+  });
+}
+
+// One save at a time for each file, so two clicks can't mix their files.
+var turns = {};
+function inTurn(name, run) {
+  var turn = (turns[name] || Promise.resolve()).then(run, run);
+  var over = turn.catch(function () {}).then(function () { if (turns[name] === over) delete turns[name]; });
+  turns[name] = over;
+  return turn;
 }
 
 // The capture with your corrections, when this image's row in this article was
@@ -681,21 +752,23 @@ function withEdit(cap, article) {
   return Promise.all([cap.imageSrc, cap.shownSrc || cap.imageSrc].map(function (src) { return IAL.rowKey(article, src); }))
     .then(function (keys) {
       return chrome.storage.local.get(keys).then(function (stored) {
-        var row = keys.map(function (k) { return stored[k]; }).filter(function (r) { return r && r.editedAt; })[0];
+        var row = keys.map(function (k) { return IAL.soundRow(k, stored[k]); }).filter(function (r) { return r && r.editedAt; })[0];
         return row ? IAL.keepEdit(cap, row) : cap;
       });
     }).catch(function () { return cap; });
 }
 
-// Adds the capture to the credits list, or updates its row. The files are
-// already saved, so a list that can't be written is reported, not fatal.
-function addToList(cap, article, folder, files) {
+// Adds the capture to the credits list, or updates its row. A list that can't be
+// written is reported, not fatal. missing: 'record' or 'image' when that file isn't there.
+function addToList(cap, article, folder, files, at, missing) {
   return IAL.rowKey(article, cap.imageSrc).then(function (key) {
     return IAL.withList(function () {
       return chrome.storage.local.get(key).then(function (stored) {
-        var row = {};
-        row[key] = IAL.replaceRow(stored[key], IAL.creditRow(cap, article, folder, files, new Date()), cap);
-        return chrome.storage.local.set(row);
+        var old = IAL.soundRow(key, stored[key]), put = {};
+        if (missing === 'image' && old && old.missing !== 'image') return;
+        put[key] = IAL.replaceRow(old, IAL.creditRow(cap, article, folder, files, new Date(at)), cap);
+        if (missing) put[key].missing = missing;
+        return chrome.storage.local.set(put);
       });
     });
   }).then(function () { return true; }, function () { return false; });
@@ -715,26 +788,29 @@ var NOT_EMBEDDED = {
   unfamiliar: 'the file has metadata CreditLine can\u2019t safely change',
   signed: 'the file is signed, and a change would break that',
   big: 'the file is over 10 MB',
-  unread: 'the image couldn\u2019t be read'
+  unread: 'the image couldn\u2019t be read',
+  unsaved: 'the changed file couldn\u2019t be saved'
 };
 
 // Wraps a way of saving the image: writes the credit into it first when that
 // works, and otherwise saves the original exactly that way.
 function embedding(cap, getImage) {
   var how = { lines: [] };
-  how.get = function (url, filename) {
+  how.get = function (url, filename, started) {
     return readImage(url).then(function (read) {
       return read.reason ? read : IALEmbed.embedCredit(read.bytes, IAL.embeddedCredit(cap));
-    }).then(function (made) {
+    }).catch(function () { return { reason: 'damaged' }; }).then(function (made) {
       if (made.reason) return original(made.reason);
-      return chrome.downloads.download(Object.assign({ url: IALEmbed.dataUrl(made.bytes, made.type), filename: filename }, OVERWRITE))
-        .then(function () { how.lines = ['Credit written into the file']; return ''; },
-          function (e) { return /USER_CANCELED/.test(e.message) ? CANCELED : original('unread'); });
+      return download({ url: IALEmbed.dataUrl(made.bytes, made.type), filename: filename }, started, isPicture).then(function (got) {
+        if (got.why && !got.canceled) return original('unsaved');
+        how.lines = ['Credit written into the file'];
+        return got;
+      });
     });
     function original(reason) {
       how.lines = [reason === 'already' ? 'The file already has its own credit, so nothing was written into it'
         : 'The credit wasn\u2019t written into the file: ' + NOT_EMBEDDED[reason]];
-      return getImage(url, filename);
+      return getImage(url, filename, started);
     }
   };
   return how;
@@ -769,65 +845,58 @@ function readImage(url) {
   });
 }
 
-var OVERWRITE = { conflictAction: 'overwrite', saveAs: false };
+// --- Files ---
 
-// Hands the image to Chrome. Resolves to an error message, or ''.
-function saveImage(url, filename) {
-  return chrome.downloads.download(Object.assign({ url: url, filename: filename }, OVERWRITE))
-    .then(function () { return ''; }, function (e) { return 'Chrome couldn\u2019t save the image (' + e.message + ').'; });
+// What Chrome says when a download breaks off, in words. Anything else is shown as it is.
+var WHY = [[/^USER_CANCELED$/, 'cancelled'], [/^FILE_NO_SPACE$/, 'the disk is full'], [/^FILE_ACCESS_DENIED$/, 'the folder can\u2019t be written to'],
+  [/^FILE_NAME_TOO_LONG$/, 'the name is too long'], [/^FILE_(BLOCKED|VIRUS_INFECTED|SECURITY_CHECK_FAILED)$/, 'the download was blocked'],
+  [/^FILE_/, 'the file couldn\u2019t be written: something else may have the same name as the file or its folder'],
+  [/^NETWORK_/, 'the connection was lost'], [/^SERVER_/, 'the website didn\u2019t give it'], [/^(USER_SHUTDOWN|CRASH)$/, 'the browser closed']];
+function inWords(error) {
+  return (WHY.filter(function (w) { return w[0].test(error); })[0] || ['', error || 'it didn\u2019t finish'])[1];
 }
 
-// The same for a larger version, but waits for the whole file and checks that
-// it is an image. Resolves to '', or to null when it isn't usable; whatever
-// arrived is then removed, so the shown copy can be saved instead.
-// Cancelled in Chrome's own save dialog: that's an answer, so nothing else is tried.
-var CANCELED = 'Chrome couldn\u2019t save the image (cancelled).';
+// Downloads one file and waits for its end. Resolves to { file (its full path, '' when
+// Chrome doesn't say) } or { why, canceled }. started gets the download's id.
+// Without longest it waits as long as Chrome does.
+function download(options, started, good, longest) {
+  return chrome.downloads.download(Object.assign({ conflictAction: 'overwrite', saveAs: false }, options)).then(function (id) {
+    if (started) started(id);
+    return IAL.downloadEnd(id, longest).then(function (item) { return arrived(item || { id: id }, good); });
+  }, function (e) { return { why: /USER_CANCELED/.test(e.message) ? 'cancelled' : e.message, canceled: /USER_CANCELED/.test(e.message) }; });
+}
+
+// An ended download as download()'s answer. One that isn't usable is removed, from
+// Chrome's list too: "Resume" there would bring an image without a record.
+function arrived(item, good) {
+  var whole = item.state === 'complete';
+  if (whole && good(item)) return Promise.resolve({ file: String(item.filename || '').replace(/\\/g, '/') });
+  if (item.error === 'USER_CANCELED') return Promise.resolve({ why: inWords(item.error), canceled: true });
+  var quiet = function () { /* already gone */ };
+  return (whole ? chrome.downloads.removeFile(item.id) : chrome.downloads.cancel(item.id)).catch(quiet)
+    .then(function () { return chrome.downloads.erase({ id: item.id }); }).catch(quiet)
+    .then(function () { return { why: whole ? 'what came isn\u2019t an image' : inWords(item.error) }; });
+}
+
+// Some sites give images a wrong type, so only a web page or nothing at all is refused.
+function isPicture(item) { return item.fileSize !== 0 && !/^(text\/html|application\/xhtml\+xml)\b/i.test(item.mime || ''); }
+function isSurelyPicture(item) { return item.fileSize !== 0 && /^(image\/.*|application\/octet-stream|)$/i.test(item.mime || ''); }
+
+function saveImage(url, filename, started) { return download({ url: url, filename: filename }, started, isPicture); }
+
+// A larger version: { useShown: true } when it isn't usable, so the shown copy can
+// be saved instead. Cancelled is an answer, so then nothing else is tried.
 var LARGER_TIMEOUT_MS = 120000;
-function saveLargerImage(url, filename) {
-  return chrome.downloads.download(Object.assign({ url: url, filename: filename }, OVERWRITE)).then(function (id) {
-    return finished(id).then(function (item) {
-      if (item && item.state === 'complete' && item.fileSize !== 0 && /^(image\/.*|application\/octet-stream|)$/i.test(item.mime || '')) return '';
-      if (item && item.error === 'USER_CANCELED') return CANCELED;
-      var quiet = function () { /* already gone */ };
-      return (item && item.state === 'complete' ? chrome.downloads.removeFile(id) : chrome.downloads.cancel(id)).catch(quiet)
-        .then(function () { return chrome.downloads.erase({ id: id }); }).catch(quiet)
-        .then(function () { return null; });
-    });
-  }, function (e) { return /USER_CANCELED/.test(e.message) ? CANCELED : null; });
-}
-
-// The download once it is complete or interrupted, or as it is after two minutes.
-function finished(id) {
-  return new Promise(function (resolve) {
-    var timer = setTimeout(done, LARGER_TIMEOUT_MS);
-    function look() {
-      return chrome.downloads.search({ id: id }).then(function (items) { return items[0]; }, function () { return undefined; });
-    }
-    function done() {
-      clearTimeout(timer);
-      chrome.downloads.onChanged.removeListener(changed);
-      look().then(resolve);
-    }
-    function changed(delta) {
-      if (delta.id === id && delta.state && delta.state.current !== 'in_progress') done();
-    }
-    chrome.downloads.onChanged.addListener(changed);
-    // It may have finished before anyone was listening.
-    look().then(function (item) { if (!item || item.state !== 'in_progress') done(); });
+function saveLargerImage(url, filename, started) {
+  return download({ url: url, filename: filename }, started, isSurelyPicture, LARGER_TIMEOUT_MS).then(function (got) {
+    return got.why && !got.canceled ? { useShown: true } : got;
   });
 }
 
-// The image first, then its sidecar: a sidecar is saved only for an image
-// Chrome took. Same image again: both are replaced, not copied as "(1)".
-// Resolves to an error message, '' when both were saved, or null when
-// getImage gave up on a larger version.
-function saveFiles(cap, files, getImage) {
+// The .json beside the image. Same image again: both are replaced, not copied as "(1)".
+function saveRecord(job) {
   var version = chrome.runtime.getManifest().version;
-  var json = JSON.stringify(IAL.sidecar(cap, version, new Date()), null, 2) + '\n';
+  var json = JSON.stringify(IAL.sidecar(job.cap, version, new Date(job.at)), null, 2) + '\n';
   var data = 'data:application/json;base64,' + btoa(unescape(encodeURIComponent(json)));
-  return getImage(cap.imageSrc, files.image).then(function (err) {
-    if (err !== '') return err;
-    return chrome.downloads.download(Object.assign({ url: data, filename: files.sidecar }, OVERWRITE))
-      .then(function () { return ''; }, function (e) { return 'The image was saved, but its .json wasn\u2019t (' + e.message + ').'; });
-  });
+  return download({ url: data, filename: job.files.sidecar }, null, function (item) { return item.fileSize !== 0; });
 }

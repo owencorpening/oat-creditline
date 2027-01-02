@@ -4,6 +4,13 @@ New entries go under "Unreleased". `bin/release` moves them under the new versio
 
 ## Unreleased
 
+- **"Saved" now means both files are there.** CreditLine waits for the image and its `.json` before it says so. Until now it said "Saved" as soon as Chrome had taken the downloads, also when the website refused the image, the disk was full or something else had the folder's name.
+- An image that doesn't come, or turns out to be a web page or an empty file, leaves nothing behind, and the message gives the reason. When only the `.json` fails, the message names the image, and the credits list marks it with a button that saves the `.json`.
+- If the browser closes in the middle of a save, the next start finishes it, or the credits list says the image wasn't saved.
+- The credits list opens when an entry in it is damaged: that one is marked, and the rest is as before. Long lists with several articles open faster.
+- Fixed: a WebP image whose address didn't say so was listed as `.jpg`, while its file was called `.webp`.
+- Fixed: when writing the credit into an image file failed in an unexpected way, nothing was saved. The image is now saved as it was.
+
 ## 2.0.0 (2026-12-31)
 
 CreditLine no longer uses a Google Sheet. Each capture is saved to a folder inside your Downloads, `Downloads/CreditLine` unless you choose another: the image, and beside it a small `.json` file with its source, photographer and license. That file is in the format [Draftsman](https://github.com/owencorpening/Draftsman)'s image folder reads, so answering `~/Downloads/CreditLine` when Draftsman asks where your images are is all the setup.

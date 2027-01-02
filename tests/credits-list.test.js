@@ -93,14 +93,14 @@ describe('the credits page', () => {
       writeText: async t => { calls.push(['copy', { 'text/plain': t }]); },
       write: async ([item]) => { calls.push(['copy', Object.fromEntries(Object.entries(item.parts).map(([k, b]) => [k, b.text]))]); },
     } });
-    const changed = () => listeners.forEach(f => f());
+    const changed = (keys) => listeners.forEach(f => f(Object.fromEntries(keys.map(k => [k, {}]))));
     w.chrome = {
       runtime: { getManifest: () => ({ version: '2.0.0' }) },
       storage: {
         local: {
           get: async d => JSON.parse(JSON.stringify({ ...(d && typeof d === 'object' ? d : {}), ...stored })),
-          set: async (o) => { Object.assign(stored, JSON.parse(JSON.stringify(o))); changed(); },
-          remove: async (k) => { [].concat(k).forEach(x => delete stored[x]); changed(); },
+          set: async (o) => { Object.assign(stored, JSON.parse(JSON.stringify(o))); changed(Object.keys(o)); },
+          remove: async (k) => { [].concat(k).forEach(x => delete stored[x]); changed([].concat(k)); },
         },
         onChanged: { addListener(f) { listeners.push(f); } },
       },
@@ -131,6 +131,39 @@ describe('the credits page', () => {
     await p.fire(p.$('unknown'), 'change');
     expect(p.trs()).toHaveLength(1);
     expect(p.text()).toMatch(/Mystery/);
+  });
+
+  test('damaged and half-written entries say so, can be deleted, and the rest opens as before', async () => {
+    const { file, ...noFile } = row();
+    const bad = {
+      'credit:One/a': 'half', 'credit:One/b': null, 'credit:One/c': 7, 'credit:One/d': [], 'credit:One/e': {}, 'credit:One/f': noFile,
+      'credit:One/g': { ...row(), title: { x: 1 } }, 'credit:One/h': { ...row(), savedAt: 'yesterday' }, 'credit:One/i': { ...row(), article: 5 }, 'credit:': 1, 'credit:x': true,
+    };
+    const p = await open({ ...bad, ...three(), 'credit:One/z': { ...row({ title: 'Stopped' }), missing: 'image' } });
+    expect(p.errors).toEqual([]);
+    expect(p.trs()).toHaveLength(15);
+    const said = p.trs().map(tr => tr.cells[0].querySelector('.unknown')?.textContent || '');
+    expect(said.filter(s => s === '⚠ Damaged entry')).toHaveLength(11);
+    expect(said.filter(s => s === '⚠ Not saved')).toHaveLength(1);
+    expect(said.filter(s => !s)).toHaveLength(3);
+    expect(p.$('list').querySelectorAll('[data-act=delete]')).toHaveLength(15);
+    expect(p.$('list').querySelectorAll('[data-act=edit]')).toHaveLength(3);
+    expect([...p.$('list').querySelectorAll('h2')].map(h => h.textContent)).toEqual(['One', 'No article']);
+
+    p.$('export').click();
+    const csv = p.calls.pop()[1].text;
+    expect(csv).not.toMatch(/Stopped|undefined|\[object/);
+    expect(csv).toMatch(/Mystery/);
+    while (p.btn(0, 'delete')) await p.act(0, 'delete');
+    expect(p.stored).toEqual({});
+  });
+
+  test('a save under way doesn\'t redraw the list', async () => {
+    const p = await open(three()), before = p.trs()[0];
+    await p.w.chrome.storage.local.set({ saving: { x: {} } });
+    expect(p.trs()[0]).toBe(before);
+    await p.w.chrome.storage.local.set({ 'credit:/9': row({}, '') });
+    expect(p.trs()).toHaveLength(4);
   });
 
   test('the signed list: export covers "Show", and a check says what it found', async () => {
@@ -390,9 +423,30 @@ describe('the credits page', () => {
       expect(p.note()).toMatch(/Save or cancel/);
     });
 
+    // Chrome's downloads, which all end like this. got: what was asked for.
+    const ends = (item, got = []) => ({ download: async o => got.push(o), search: async ({ id }) => [{ id, ...item }], onChanged: { addListener() {}, removeListener() {} } });
+
+    test('an image without its record says so, and its .json can be saved from here', async () => {
+      const half = () => ({ 'credit:One/1': { ...row(), missing: 'record' } });
+      const broken = await open(half(), { downloads: ends({ state: 'interrupted', error: 'FILE_NO_SPACE' }) });
+      expect(broken.text()).toMatch(/No record/);
+      expect(broken.btn(0, 'json').textContent).toBe('Save .json');
+      await broken.act(0, 'json');
+      expect(broken.note()).toBe('The .json couldn’t be saved (FILE_NO_SPACE).');
+      expect(broken.text()).toMatch(/No record/);
+
+      const got = [];
+      const p = await open(half(), { downloads: ends({ state: 'complete' }, got) });
+      await p.act(0, 'json');
+      expect(got[0].filename).toBe('CreditLine/One/harbor-a1b2c3.json');
+      expect(p.note()).toMatch(/^Saved to Downloads/);
+      expect(p.text()).not.toMatch(/No record/);
+      expect(p.stored['credit:One/1']).toEqual(row());
+    });
+
     test('a corrected .json, only for an edited row and only when asked', async () => {
       const got = [];
-      const p = await open(one(), { downloads: { download: async o => { got.push(o); return 1; } } });
+      const p = await open(one(), { downloads: ends({ state: 'complete' }, got) });
       expect(p.btn(0, 'json')).toBeUndefined();
       await p.act(0, 'edit');
       p.type({ creator: 'Bo', license: 'CC BY-SA 4.0' });

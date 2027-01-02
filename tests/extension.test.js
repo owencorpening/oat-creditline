@@ -189,6 +189,7 @@ describe('extension package', () => {
         contextMenus: { onClicked: on('menu'), create: () => {} },
         action: { onClicked: on('action') },
         permissions: { onRemoved: on('removed') },
+        storage: { local: { get: () => Promise.resolve({}), set: () => Promise.resolve() } },
       },
       importScripts: (...fs_) => fs_.forEach(f => vm.runInContext(fs.readFileSync(ext(f), 'utf8'), sandbox)),
       URLSearchParams,
